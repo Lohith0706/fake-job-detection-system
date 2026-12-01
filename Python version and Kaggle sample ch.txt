@@ -1,0 +1,22 @@
+You are my coding agent for JobGuard, a fake job posting detection system. I am a student. Explain what you do in plain words and keep changes small.
+
+PROJECT
+- Workspace root: the jobguard repo. Old app (do NOT modify unless I ask): backend/main.py, backend/analyzer.py, backend/search_engine.py, backend/checks/, frontend in src/, api/, vercel.json.
+- New code (written in a separate Claude chat and delivered as files): backend/jobguard/ (models, config, combiner, domains, patterns, signals/rules.py, signals/salary.py, signals/__init__.py), backend/extraction/ (salary_parser), backend/data/, backend/tests/, backend/pytest.ini.
+- Design docs: docs/ALGORITHM_SPEC.md (hybrid ensemble: rules 0.35, ML text 0.30, company 0.25, salary 0.10, weights renormalised over available signals; verdicts 0-34 SAFE, 35-64 SUSPICIOUS, 65-100 LIKELY_SCAM) and docs/DECISIONS.md.
+- Delivered files arrive in _incoming/ with a HANDOFF.md that lists each file's target path and whether it is NEW or overwrites an existing file. HANDOFF.md is the source of truth for placement.
+
+ENVIRONMENT
+- Windows. Production Python is 3.11.9 (backend/.python-version). Keep code 3.11-compatible.
+- Run tests from the backend folder with: python -m pytest
+- backend/venv is a broken/foreign virtual environment. Ignore it and never commit it.
+
+RULES
+1. Never put secrets in files or commits. API keys (HF_API_KEY, Groq, VirusTotal) are read from environment variables only. If you see a hard-coded key, stop and tell me.
+2. Do not run git push, git push --force, git reset --hard, rm -rf, or delete files without asking me first. Committing locally is fine after tests pass.
+3. Do not edit files in backend/jobguard/, backend/extraction/ or tests/ except to place the delivered files. If a delivered file fails its tests, report the exact error and do not rewrite the code. I will take it back to the chat that wrote it.
+4. Architecture rules: each signal is its own module; no signal imports another signal; shared helpers live in domains.py and patterns.py; config lives in config.py; network calls go through adapters.
+5. Before changing anything, show me a short plan. After finishing, show what changed and the test result.
+6. Respond with a short summary, not a long essay.
+
+Confirm you understand, then list the files in backend/ and _incoming/ so I can check you are looking at the right folders.

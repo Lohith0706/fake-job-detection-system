@@ -1,0 +1,30 @@
+# ==========================================================================
+# PLACEHOLDER DATA - FOR TESTS AND DEVELOPMENT ONLY. NOT REAL MARKET DATA.
+# These numbers were invented to exercise the salary signal. Replace this
+# file with real Indian median pay (INR per month) before trusting the
+# salary score. Roles not listed here make the signal return null.
+# Lines starting with '#' and blank lines are ignored.
+# keywords: '|' separated phrases matched against the job TITLE.
+# ==========================================================================
+category,experience_level,median_monthly,keywords
+data entry,entry,14000,data entry|typist|data operator|back office
+data entry,mid,20000,data entry|typist|data operator|back office
+data entry,senior,28000,data entry|typist|data operator|back office
+customer support,entry,17000,customer support|customer service|customer care|bpo|call center|call centre|client success
+customer support,mid,25000,customer support|customer service|customer care|bpo|call center|call centre|client success
+customer support,senior,38000,customer support|customer service|customer care|bpo|call center|call centre|client success
+software engineer,entry,35000,software engineer|software developer|developer|programmer|systems engineer
+software engineer,mid,80000,software engineer|software developer|developer|programmer|systems engineer
+software engineer,senior,160000,software engineer|software developer|developer|programmer|systems engineer
+sales executive,entry,18000,sales executive|sales representative|business development|sales associate
+sales executive,mid,30000,sales executive|sales representative|business development|sales associate
+sales executive,senior,55000,sales executive|sales representative|business development|sales associate
+digital marketing,entry,20000,digital marketing|seo|social media|marketing executive
+digital marketing,mid,38000,digital marketing|seo|social media|marketing executive
+digital marketing,senior,70000,digital marketing|seo|social media|marketing executive
+accountant,entry,20000,accountant|accounts executive|bookkeeper
+accountant,mid,35000,accountant|accounts executive|bookkeeper
+accountant,senior,60000,accountant|accounts executive|bookkeeper
+content writer,entry,18000,content writer|copywriter|content creator
+content writer,mid,32000,content writer|copywriter|content creator
+content writer,senior,55000,content writer|copywriter|content creator
