@@ -1,10 +1,7 @@
 {
   "functions": {
     "api/index.py": {
-      "includeFiles": [
-        "backend/data/salary_reference.csv",
-        "backend/data/ml_text_model.json"
-      ]
+      "includeFiles": "backend/data/{salary_reference.csv,ml_text_model.json}"
     }
   },
   "rewrites": [
