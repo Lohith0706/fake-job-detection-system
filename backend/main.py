@@ -1,8 +1,10 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Optional, List, Dict
 from analyzer import analyze_job_posting, reanalyze_with_evidence
+from jobguard.assess import assess
+from jobguard.models import JobPosting
 import re
 import os
 
@@ -57,6 +59,21 @@ class AnalysisResponse(BaseModel):
 
 class SearchInput(BaseModel):
     query: str
+
+class AssessInput(BaseModel):
+    title: str
+    description: str
+    company_name: Optional[str] = None
+    company_website: Optional[str] = None
+    contact_email: Optional[str] = None
+    contact_links: List[str] = Field(default_factory=list)
+    location: Optional[str] = None
+    salary_min: Optional[float] = None
+    salary_max: Optional[float] = None
+    salary_currency: Optional[str] = None
+    salary_period: Optional[str] = None
+    source_url: Optional[str] = None
+
 
 def extract_url_from_text(text: str) -> Optional[str]:
     url_pattern = r'(https?://[^\s,]+|www\.[^\s,]+\.[a-z]{2,})'
@@ -162,6 +179,29 @@ async def reanalyze_job(input_data: ReanalyzeInput):
 @app.get("/health")
 async def health_check():
     return {"status": "ok", "service": "jobguard-api"}
+
+@app.post("/assess")
+async def assess_posting(input_data: AssessInput):
+    from starlette.concurrency import run_in_threadpool
+
+    posting = JobPosting(**input_data.model_dump())
+    assessment = await run_in_threadpool(assess, posting)
+    return {
+        "risk_score": assessment.risk_score,
+        "verdict": assessment.verdict.value,
+        "confidence": assessment.confidence.value,
+        "reasons": [
+            {
+                "signal": reason.signal,
+                "code": reason.code,
+                "message": reason.message,
+                "points": reason.points,
+            }
+            for reason in assessment.reasons
+        ],
+        "components": dict(assessment.components),
+        "weights_used": dict(assessment.weights_used),
+    }
 
 @app.post("/search/intelligence")
 async def search_intelligence(search: SearchInput):

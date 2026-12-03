@@ -3,14 +3,30 @@ import { Shield, AlertTriangle, XOctagon, CheckCircle2, XCircle, Loader2, Link a
 import { motion } from 'motion/react';
 import { API_BASE_URL } from '../config';
 
-interface Check {
+export interface Check {
   name: string;
   status: 'pass' | 'fail' | 'unknown';
   detail: string;
 }
 
-interface AnalysisResult {
-  verdict: 'SAFE' | 'SUSPICIOUS' | 'HIGH RISK';
+export interface AssessmentReason {
+  signal: string;
+  code: string;
+  message: string;
+  points: number;
+}
+
+export interface AssessmentResponse {
+  risk_score: number;
+  verdict: 'SAFE' | 'SUSPICIOUS' | 'LIKELY_SCAM';
+  confidence: 'LOW' | 'MEDIUM' | 'HIGH';
+  reasons: AssessmentReason[];
+  components: Record<string, number | null>;
+  weights_used: Record<string, number>;
+}
+
+export interface LegacyAnalysisResult {
+  verdict: string;
   fraud_score: number;
   checks: Check[];
   red_flags: string[];
@@ -23,12 +39,23 @@ interface AnalysisResult {
   contact_email?: string;
 }
 
-export default function JobAnalyzer({ onAnalysisComplete }: { onAnalysisComplete?: (result: any, url: string) => void }) {
+export default function JobAnalyzer({
+  onAnalysisComplete,
+}: {
+  onAnalysisComplete?: (
+    assessment: AssessmentResponse,
+    legacyResult: LegacyAnalysisResult | null,
+    url: string
+  ) => void;
+}) {
   const [jobText, setJobText] = useState('');
   const [jobUrl, setJobUrl] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [result, setResult] = useState<AnalysisResult | null>(null);
+  const [assessment, setAssessment] = useState<AssessmentResponse | null>(null);
+  const [legacyResult, setLegacyResult] = useState<LegacyAnalysisResult | null>(null);
+  const [legacyChecksLoading, setLegacyChecksLoading] = useState(false);
+  const [legacyCheckError, setLegacyCheckError] = useState('');
   
   // New States for Verification Request System
   const [evidenceInputs, setEvidenceInputs] = useState<Record<string, string>>({});
@@ -43,38 +70,63 @@ export default function JobAnalyzer({ onAnalysisComplete }: { onAnalysisComplete
   };
 
   const handleAnalyze = async () => {
-    if (!jobText.trim() && !jobUrl.trim()) {
-      setError('Please provide either a job description or a URL.');
+    if (!jobText.trim()) {
+      setError('Paste a job description to assess it. A URL alone is not enough.');
       return;
     }
 
     setLoading(true);
     setError('');
-    setResult(null);
+    setAssessment(null);
+    setLegacyResult(null);
+    setLegacyCheckError('');
+    setLegacyChecksLoading(true);
     setIsFinalVerdict(false);
     setEvidenceInputs({});
 
     emitLog('info', `PHASE_1: INITIATING MULTI-SENSOR ANALYSIS FOR TARGET...`);
 
     try {
-      const res = await fetch(`${API_BASE_URL}/analyze`, {
+      const assessResponse = await fetch(`${API_BASE_URL}/assess`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ job_text: jobText, job_url: jobUrl })
+        body: JSON.stringify({
+          title: '',
+          description: jobText.trim(),
+          source_url: jobUrl.trim() || undefined,
+        }),
       });
-      if (!res.ok) throw new Error(`Backend Error ${res.status}: Analysis connection established but rejected.`);
-      const fetchedData = await res.json();
-      emitLog('success', 'ALL SENSORS: DATA AGGREGATION SUCCESSFUL.');
-      setResult(fetchedData);
-if (onAnalysisComplete) {
-        onAnalysisComplete(fetchedData, jobUrl);
+      if (!assessResponse.ok) {
+        throw new Error(`Assessment request failed with status ${assessResponse.status}`);
       }
-    } catch (err: any) {
-      console.error(err);
-      emitLog('error', `FATAL: CONNECTION_LOST_TO_CORE_SOCKET. Error: ${err?.message || err}`);
-      setError(`Failed to analyze: ${err?.message || 'Unknown error'}. Please check your API key.`);
+
+      const assessed = (await assessResponse.json()) as AssessmentResponse;
+      setAssessment(assessed);
+      emitLog('success', 'JOB ASSESSMENT COMPLETED.');
+
+      let legacy: LegacyAnalysisResult | null = null;
+      try {
+        const checksResponse = await fetch(`${API_BASE_URL}/analyze`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ job_text: jobText, job_url: jobUrl }),
+        });
+        if (!checksResponse.ok) {
+          throw new Error(`Display checks request failed with status ${checksResponse.status}`);
+        }
+        legacy = (await checksResponse.json()) as LegacyAnalysisResult;
+        setLegacyResult(legacy);
+      } catch {
+        setLegacyCheckError('Display-only checks could not be loaded. The assessment is still available.');
+      }
+
+      onAnalysisComplete?.(assessed, legacy, jobUrl);
+    } catch {
+      emitLog('error', 'ASSESSMENT FAILED. The service may be busy.');
+      setError("We couldn't assess this posting; the service is busy, try again.");
     } finally {
       setLoading(false);
+      setLegacyChecksLoading(false);
     }
   };
 
@@ -96,18 +148,18 @@ if (onAnalysisComplete) {
           job_text: jobText, 
           job_url: jobUrl,
           evidence: evidenceInputs,
-          company_name: result?.company_name,
-          job_title: result?.job_title,
-          salary: result?.salary,
-          location: result?.location,
-          contact_email: result?.contact_email
+          company_name: legacyResult?.company_name,
+          job_title: legacyResult?.job_title,
+          salary: legacyResult?.salary,
+          location: legacyResult?.location,
+          contact_email: legacyResult?.contact_email
         })
       });
       
       if (!res.ok) throw new Error('Reanalysis failed');
       const data = await res.json();
       
-      setResult(data);
+      setLegacyResult(data as LegacyAnalysisResult);
       setIsFinalVerdict(true);
       emitLog('success', 'INVESTIGATION_CLOSED: FINAL_VERDICT_ESTABLISHED.');
       
@@ -121,14 +173,14 @@ if (onAnalysisComplete) {
   };
 
   const getRequestedItems = () => {
-    if (!result) return [];
     const items = [];
+    const checks = legacyResult?.checks || [];
     
-    const mcaFailed = result.checks.some(c => c.name.includes('MCA') && c.status === 'fail');
-    const emailFailed = result.checks.some(c => c.name.includes('Email') && c.status === 'fail');
-    const domainFailed = result.checks.some(c => c.name.includes('Domain') && c.status === 'fail');
-    const aiFailed = result.checks.some(c => (c.name.includes('AI Pattern') || c.name.includes('Ensemble')) && c.status === 'fail');
-    const salaryFailed = result.checks.some(c => c.name.includes('Salary') && c.status === 'fail');
+    const mcaFailed = checks.some(c => c.name.includes('MCA') && c.status === 'fail');
+    const emailFailed = checks.some(c => c.name.includes('Email') && c.status === 'fail');
+    const domainFailed = checks.some(c => c.name.includes('Domain') && c.status === 'fail');
+    const aiFailed = checks.some(c => (c.name.includes('AI Pattern') || c.name.includes('Ensemble')) && c.status === 'fail');
+    const salaryFailed = checks.some(c => c.name.includes('Salary') && c.status === 'fail');
     
     if (mcaFailed) {
       items.push({ id: 'cin', label: 'Company CIN number (Find at mca.gov.in)', placeholder: 'U12345KA2023PTC123456' });
@@ -164,12 +216,13 @@ if (onAnalysisComplete) {
     switch (verdict) {
       case 'SAFE': return 'text-[#22c55e] border-[#22c55e]';
       case 'SUSPICIOUS': return 'text-[#f59e0b] border-[#f59e0b]';
+      case 'LIKELY_SCAM':
       case 'HIGH RISK': return 'text-[#ef4444] border-[#ef4444]';
       default: return 'text-[#737373] border-[#2a2a2a]';
     }
   };
 
-  if (!result) {
+  if (!assessment) {
     const wordCount = jobText.trim() ? jobText.trim().split(/\s+/).length : 0;
     const charCount = jobText.length;
 
@@ -213,7 +266,7 @@ if (onAnalysisComplete) {
             <div className="mb-6">
               <div className="text-[10px] font-mono tracking-widest uppercase mb-1" style={{ color: 'rgba(239, 68, 68, 0.8)' }}>[ INVESTIGATION ]</div>
               <h2 className="text-2xl font-mono font-bold uppercase tracking-tight mb-1" style={{ color: 'rgba(255, 255, 255, 0.9)' }}>SUBMIT TARGET</h2>
-              <p className="text-sm" style={{ color: 'rgba(255, 255, 255, 0.35)' }}>Paste a job posting URL or description to begin fraud analysis</p>
+              <p className="text-sm" style={{ color: 'rgba(255, 255, 255, 0.35)' }}>Paste a job description to begin fraud analysis. Add its URL if available.</p>
             </div>
 
             <div className="space-y-4">
@@ -294,6 +347,16 @@ if (onAnalysisComplete) {
                 </div>
               </div>
 
+              {error && (
+                <div className="p-4 bg-[#ef4444]/15 border border-[#ef4444]/30 rounded-lg text-[#ef4444] text-xs font-mono animate-in fade-in slide-in-from-top-2 duration-300">
+                  <div className="flex items-center gap-2 mb-1">
+                    <AlertTriangle className="w-3.5 h-3.5" />
+                    <span className="font-bold">ASSESSMENT_ERROR</span>
+                  </div>
+                  {error}
+                </div>
+              )}
+
               {/* Analyze Button */}
               <button
                 onClick={handleAnalyze}
@@ -308,17 +371,12 @@ if (onAnalysisComplete) {
                 onMouseEnter={(e) => { e.currentTarget.style.background = 'linear-gradient(135deg, rgba(239, 68, 68, 0.85), rgba(200, 40, 40, 0.7))'; }}
                 onMouseLeave={(e) => { e.currentTarget.style.background = 'linear-gradient(135deg, rgba(239, 68, 68, 0.7), rgba(180, 30, 30, 0.6))'; }}
               >
-                {error && (
-                  <div className="mb-4 p-4 bg-[#ef4444]/15 border border-[#ef4444]/30 rounded-lg text-[#ef4444] text-xs font-mono animate-in fade-in slide-in-from-top-2 duration-300">
-                    <div className="flex items-center gap-2 mb-1">
-                      <AlertTriangle className="w-3.5 h-3.5" />
-                      <span className="font-bold">SYSTEM_ERROR DETECTED</span>
-                    </div>
-                    {error}
-                  </div>
-                )}
-
-                {loading ? <Loader2 className="w-5 h-5 animate-spin mx-auto"/> : '🔒 RUN ANALYSIS'}
+                {loading ? (
+                  <span className="flex items-center justify-center gap-2">
+                    <Loader2 className="w-5 h-5 animate-spin" />
+                    ASSESSING POSTING...
+                  </span>
+                ) : '🔒 RUN ANALYSIS'}
               </button>
             </div>
           </div>
@@ -329,6 +387,9 @@ if (onAnalysisComplete) {
 
   const caseId = isFinalVerdict ? "CASE UPDATED - FINAL VERDICT" : caseIdRef.current;
   const timestamp = new Date().toISOString().replace('T', ' ').substring(0, 19) + ' UTC';
+  const availableSignals = Object.entries(assessment.components)
+    .filter(([, score]) => score !== null)
+    .map(([signal]) => signal);
 
   return (
     <div className="w-full max-w-6xl mx-auto animate-in fade-in duration-500 pb-20">
@@ -347,18 +408,42 @@ if (onAnalysisComplete) {
 
         <div className="mt-6 md:mt-0 flex items-start gap-8 text-right">
           <div>
-            <div className="text-[#737373] font-mono text-xs tracking-widest uppercase mb-2">FRAUD SCORE</div>
+            <div className="text-[#737373] font-mono text-xs tracking-widest uppercase mb-2">RISK SCORE</div>
             <div className="flex items-baseline justify-end gap-1 font-mono">
-              <span className={`text-5xl font-bold leading-none ${result.fraud_score > 60 ? 'text-[#ef4444]' : 'text-[#22c55e]'}`}>{result.fraud_score}</span>
+              <span className={`text-5xl font-bold leading-none ${
+                assessment.verdict === 'SAFE'
+                  ? 'text-[#22c55e]'
+                  : assessment.verdict === 'SUSPICIOUS'
+                    ? 'text-[#f59e0b]'
+                    : 'text-[#ef4444]'
+              }`}>{assessment.risk_score}</span>
               <span className="text-[#737373] text-lg">/100</span>
             </div>
           </div>
           <div>
             <div className="text-[#737373] font-mono text-xs tracking-widest uppercase mb-2 text-center">VERDICT</div>
-            <div className={`inline-flex items-center justify-center px-4 py-2 border-2 ${getVerdictColor(result.verdict)}`}>
-              <span className="text-lg font-mono font-bold tracking-widest uppercase">{result.verdict}</span>
+            <div className={`inline-flex items-center justify-center px-4 py-2 border-2 ${getVerdictColor(assessment.verdict)}`}>
+              <span className="text-lg font-mono font-bold tracking-widest uppercase">{assessment.verdict}</span>
+            </div>
+            <div className="text-[#737373] font-mono text-[10px] tracking-widest uppercase mt-2">
+              Confidence: {assessment.confidence}
             </div>
           </div>
+        </div>
+      </div>
+
+      <div className="mb-8 bg-[#111111] border border-[#2a2a2a] rounded-sm p-5">
+        <div className="text-[#3b82f6] font-mono text-xs tracking-widest uppercase mb-3">
+          Available Signals
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {availableSignals.length > 0 ? availableSignals.map((signal) => (
+            <span key={signal} className="px-3 py-1 border border-[#22c55e]/30 text-[#22c55e] font-mono text-[10px] uppercase tracking-wider">
+              {signal}
+            </span>
+          )) : (
+            <span className="text-[#737373] font-mono text-xs">No signals were available.</span>
+          )}
         </div>
       </div>
 
@@ -368,11 +453,11 @@ if (onAnalysisComplete) {
           <div className="text-[#737373] font-mono text-sm mb-6">&gt;_ CASE_FILE_RECORDS</div>
           <div className="space-y-4">
             {[
-              { icon: Shield, label: 'Company', val: result.company_name },
-              { icon: FileText, label: 'Role', val: result.job_title },
-              { icon: AlertTriangle, label: 'Pay', val: result.salary },
-              { icon: XOctagon, label: 'Geo', val: result.location },
-              { icon: CheckCircle2, label: 'Mail', val: result.contact_email }
+              { icon: Shield, label: 'Company', val: legacyResult?.company_name },
+              { icon: FileText, label: 'Role', val: legacyResult?.job_title },
+              { icon: AlertTriangle, label: 'Pay', val: legacyResult?.salary },
+              { icon: XOctagon, label: 'Geo', val: legacyResult?.location },
+              { icon: CheckCircle2, label: 'Mail', val: legacyResult?.contact_email }
             ].map((item, idx) => (
               <div key={idx} className="flex items-center justify-between py-3 border-b border-[#2a2a2a]/50">
                 <div className="flex items-center gap-2 text-[#737373] font-mono text-xs">
@@ -384,18 +469,25 @@ if (onAnalysisComplete) {
           </div>
         </div>
 
-        {/* Right Column: FLAGS */}
+        {/* Assessment reasons */}
         <div className="bg-[#111111] border border-[#2a2a2a] rounded-sm p-6 overflow-hidden">
           <div className="text-[#f59e0b] font-mono text-sm mb-6 flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4" /> ⚠ SECURITY_TIMELINE
+            <AlertTriangle className="w-4 h-4" /> ⚠ ASSESSMENT_REASONS
           </div>
           <div className="space-y-3">
-            {result.red_flags.map((flag, i) => (
-              <div key={i} className="flex items-start gap-2 bg-[#ef4444]/5 p-2 border border-[#ef4444]/10">
-                <span className="text-[#ef4444] font-mono text-xs font-bold font-mono">[!]</span>
-                <span className="text-[#737373] font-mono text-xs leading-loose">{flag}</span>
+            {assessment.reasons.length > 0 ? assessment.reasons.map((reason, i) => (
+              <div key={`${reason.signal}-${reason.code}-${i}`} className="flex items-start justify-between gap-4 bg-[#ef4444]/5 p-3 border border-[#ef4444]/10">
+                <div>
+                  <div className="text-[#ef4444] font-mono text-[10px] font-bold uppercase tracking-wider">
+                    {reason.signal} · {reason.code}
+                  </div>
+                  <p className="text-[#737373] font-mono text-xs leading-loose">{reason.message}</p>
+                </div>
+                <span className="text-[#ef4444] font-mono text-xs whitespace-nowrap">{reason.points} pts</span>
               </div>
-            ))}
+            )) : (
+              <p className="text-[#737373] font-mono text-xs">No risk reasons were reported.</p>
+            )}
           </div>
         </div>
       </div>
@@ -406,7 +498,13 @@ if (onAnalysisComplete) {
           <Search className="w-4 h-4" /> &gt;_ SENSOR_PIPELINE_(LIVE)
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-          {result.checks.map((check, i) => (
+          {legacyChecksLoading && (
+            <p className="text-[#737373] font-mono text-xs">Running existing display-only checks...</p>
+          )}
+          {legacyCheckError && (
+            <p className="text-[#f59e0b] font-mono text-xs">{legacyCheckError}</p>
+          )}
+          {(legacyResult?.checks || []).map((check, i) => (
             <div key={i} className={`p-4 border border-[#2a2a2a] bg-[#0a0a0a] ${check.status === 'fail' ? 'border-[#ef4444]/20' : ''}`}>
               <div className="flex justify-between items-center mb-2">
                 <span className="text-[10px] font-mono text-[#737373] uppercase">{check.name}</span>
@@ -419,7 +517,7 @@ if (onAnalysisComplete) {
       </div>
 
       {/* NEW: Verification Request System */}
-      {result.verdict === 'SUSPICIOUS' && !isFinalVerdict && (
+      {assessment.verdict === 'SUSPICIOUS' && !isFinalVerdict && (
         <motion.div 
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
@@ -479,7 +577,8 @@ if (onAnalysisComplete) {
       <div className="mt-10 flex justify-center gap-4">
         <button
           onClick={() => {
-            setResult(null);
+            setAssessment(null);
+            setLegacyResult(null);
             setJobText('');
             setJobUrl('');
             setIsFinalVerdict(false);

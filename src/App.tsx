@@ -1,6 +1,9 @@
 import React, { useState } from 'react';
 import { ShieldAlert, Activity, FileText, Search, Terminal, Lock, User } from 'lucide-react';
-import JobAnalyzer from './components/JobAnalyzer';
+import JobAnalyzer, {
+  type AssessmentResponse,
+  type LegacyAnalysisResult,
+} from './components/JobAnalyzer';
 import Chatbot from './components/Chatbot';
 import BackgroundEffects from './components/BackgroundEffects';
 import OsintSearch from './components/OsintSearch';
@@ -35,16 +38,20 @@ export default function App() {
     return () => bc.close();
   }, []);
 
-  const saveToHistory = (result: any, jobUrl: string) => {
+  const saveToHistory = (
+    assessment: AssessmentResponse,
+    legacyResult: LegacyAnalysisResult | null,
+    jobUrl: string
+  ) => {
     const newEntry = {
       id: `CASE-${Math.floor(1000 + Math.random() * 9000)}`,
       timestamp: new Date().toISOString(),
-      company: result.company_name || 'UNKNOWN',
-      verdict: result.verdict,
-      score: result.fraud_score,
+      company: legacyResult?.company_name || 'UNKNOWN',
+      verdict: assessment.verdict,
+      score: assessment.risk_score,
       url: jobUrl || 'N/A',
-      location: result.location,
-      title: result.job_title
+      location: legacyResult?.location,
+      title: legacyResult?.job_title
     };
     const updatedHistory = [newEntry, ...history].slice(0, 50);
     setHistory(updatedHistory);

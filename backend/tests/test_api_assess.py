@@ -1,0 +1,114 @@
+from __future__ import annotations
+
+import importlib.util
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+import main
+from jobguard import config
+import jobguard.assess as assess_module
+from jobguard.models import Assessment, Confidence, Reason, Verdict
+
+
+client = TestClient(main.app)
+
+
+def test_health_endpoint_remains_available() -> None:
+    response = client.get("/health")
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok", "service": "jobguard-api"}
+
+
+def test_assess_endpoint_returns_json_assessment(monkeypatch) -> None:
+    expected = Assessment(
+        risk_score=70,
+        verdict=Verdict.LIKELY_SCAM,
+        confidence=Confidence.LOW,
+        reasons=(
+            Reason(
+                signal="rules",
+                code="UPFRONT_FEE",
+                message="Requests a fee",
+                points=40.0,
+            ),
+        ),
+        components={"rules": 70.0, "ml": None},
+        weights_used={"rules": 1.0},
+    )
+    monkeypatch.setattr(main, "assess", lambda posting: expected)
+
+    response = client.post(
+        "/assess",
+        json={
+            "title": "Engineer",
+            "description": "Pay a fee to apply",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "risk_score": 70,
+        "verdict": "LIKELY_SCAM",
+        "confidence": "LOW",
+        "reasons": [
+            {
+                "signal": "rules",
+                "code": "UPFRONT_FEE",
+                "message": "Requests a fee",
+                "points": 40.0,
+            }
+        ],
+        "components": {"rules": 70.0, "ml": None},
+        "weights_used": {"rules": 1.0},
+    }
+
+
+def test_assess_endpoint_runs_core_signals_without_network(monkeypatch) -> None:
+    monkeypatch.setattr(config, "llm_signal_enabled", lambda: False)
+    assess_module._get_signals.cache_clear()
+    try:
+        response = client.post(
+            "/assess",
+            json={
+                "title": "Software Engineer",
+                "description": "Build and maintain software systems.",
+            },
+        )
+    finally:
+        assess_module._get_signals.cache_clear()
+
+    assert response.status_code == 200
+    body = response.json()
+    assert set(body["components"]) == {"rules", "ml", "company", "salary"}
+    assert body["components"]["company"] == 30.0
+    assert body["components"]["salary"] is None
+    assert body["components"]["ml"] is not None
+
+
+def test_vercel_mount_exposes_health_and_assess_under_api(monkeypatch) -> None:
+    expected = Assessment(
+        risk_score=25,
+        verdict=Verdict.SAFE,
+        confidence=Confidence.LOW,
+        reasons=(),
+        components={"rules": 25.0},
+        weights_used={"rules": 1.0},
+    )
+    monkeypatch.setattr(main, "assess", lambda posting: expected)
+    entry_path = Path(__file__).resolve().parents[2] / "api" / "index.py"
+    spec = importlib.util.spec_from_file_location("jobguard_vercel_api", entry_path)
+    assert spec is not None and spec.loader is not None
+    vercel_api = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(vercel_api)
+    vercel_client = TestClient(vercel_api.app)
+
+    assert vercel_client.get("/api/health").status_code == 200
+    response = vercel_client.post(
+        "/api/assess",
+        json={"title": "Engineer", "description": "Build software"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["risk_score"] == 25

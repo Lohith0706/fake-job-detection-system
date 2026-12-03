@@ -6,9 +6,10 @@ TUNING_NOTE.
 """
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import Mapping, Tuple
+from typing import Mapping, Optional, Tuple
 
 TUNING_NOTE = "v1 starting values, untuned"
 
@@ -65,6 +66,27 @@ PERIODS_PER_MONTH: Mapping[str, float] = _frozen(
 # Network (spec 4.3).
 LOOKUP_TIMEOUT_SECONDS = 3.0
 CACHE_TTL_SECONDS = 24 * 60 * 60
+
+# Optional Groq signal. It is disabled unless explicitly enabled in the
+# environment; credentials are read at request time and are never configured
+# as source-code values.
+LLM_ENABLE_ENV = "JOBGUARD_LLM_ENABLED"
+GROQ_API_KEY_ENV = "GROQ_API_KEY"
+GROQ_MODEL = "llama-3.3-70b-versatile"
+LLM_TIMEOUT_SECONDS = 3.0
+
+
+def llm_signal_enabled() -> bool:
+    return os.environ.get(LLM_ENABLE_ENV, "").strip().casefold() in {
+        "1",
+        "true",
+        "yes",
+    }
+
+
+def groq_api_key() -> Optional[str]:
+    value = os.environ.get(GROQ_API_KEY_ENV, "").strip()
+    return value or None
 
 
 # ---- Shared lookup data (rules and company signals) ------------------------
