@@ -38,6 +38,20 @@ def test_runtime_inference_uses_plain_python_and_returns_probability_score() -> 
     assert "scipy" not in sys.modules
 
 
+def test_low_fraud_probability_keeps_score_but_emits_no_risk_reason() -> None:
+    model = small_model()
+    model["coefficients"] = [-2.0]
+    signal = MLTextSignal(model=model)
+
+    result = signal.analyze(
+        JobPosting(title="Scam job", description="A normal description.")
+    )
+
+    assert result.score is not None
+    assert result.score < 35.0
+    assert result.reasons == ()
+
+
 def test_missing_model_returns_unavailable() -> None:
     signal = MLTextSignal(model_path="does-not-exist.json")
 

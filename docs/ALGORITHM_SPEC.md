@@ -68,6 +68,10 @@ holdout, then fits the exported model on the full Kaggle CSV. It uses
 balanced logistic regression over TF-IDF word 1–2 grams and character 3–5
 grams, with a 50,000-feature cap for each channel.
 
+The model's risk reason is emitted only when its own score is at least 35,
+the lower bound of the `SUSPICIOUS` band. Lower probabilities still contribute
+their score to the assessment but do not appear as a risk reason.
+
 Current holdout results (seed 42, 3,576 rows): accuracy 0.9771, precision
 0.7358, recall 0.8208, F1 0.7760, and PR-AUC 0.8755. Confusion matrix, with
 legitimate then fraudulent rows/columns, is `[[3352, 51], [31, 142]]`.

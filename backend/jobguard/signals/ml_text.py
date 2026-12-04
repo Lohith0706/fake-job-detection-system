@@ -8,6 +8,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any, Dict, Mapping, Optional, Tuple
 
+from ..config import DEFAULT_CONFIG
 from ..models import JobPosting, Reason, SignalResult
 from ..text_features import posting_text
 
@@ -175,10 +176,14 @@ class MLTextSignal:
             exp_value = math.exp(decision)
             probability = exp_value / (1.0 + exp_value)
         score = probability * 100.0
-        reason = Reason(
-            signal=SIGNAL_NAME,
-            code=REASON_CODE,
-            message=f"Text model estimates {score:.1f}% fraud risk",
-            points=score,
-        )
-        return SignalResult(score=score, reasons=(reason,))
+        reasons = ()
+        if score >= DEFAULT_CONFIG.safe_max + 1:
+            reasons = (
+                Reason(
+                    signal=SIGNAL_NAME,
+                    code=REASON_CODE,
+                    message=f"Text model estimates {score:.1f}% fraud risk",
+                    points=score,
+                ),
+            )
+        return SignalResult(score=score, reasons=reasons)
