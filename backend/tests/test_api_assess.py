@@ -112,3 +112,62 @@ def test_vercel_mount_exposes_health_and_assess_under_api(monkeypatch) -> None:
 
     assert response.status_code == 200
     assert response.json()["risk_score"] == 25
+
+
+def test_assess_extracts_email_and_website_only_when_not_provided(monkeypatch) -> None:
+    expected = Assessment(
+        risk_score=10,
+        verdict=Verdict.SAFE,
+        confidence=Confidence.HIGH,
+        reasons=(),
+        components={},
+        weights_used={},
+    )
+    received = {}
+
+    def capture_posting(posting):
+        received["posting"] = posting
+        return expected
+
+    monkeypatch.setattr(main, "assess", capture_posting)
+
+    response = client.post(
+        "/assess",
+        json={
+            "title": "Engineer",
+            "description": (
+                "Apply using hiring@example.org at https://example.org/careers."
+            ),
+        },
+    )
+
+    assert response.status_code == 200
+    assert received["posting"].contact_email == "hiring@example.org"
+    assert received["posting"].company_website == "https://example.org/careers"
+
+
+def test_vercel_mount_exposes_health_and_assess_under_api(monkeypatch) -> None:
+    expected = Assessment(
+        risk_score=25,
+        verdict=Verdict.SAFE,
+        confidence=Confidence.LOW,
+        reasons=(),
+        components={"rules": 25.0},
+        weights_used={"rules": 1.0},
+    )
+    monkeypatch.setattr(main, "assess", lambda posting: expected)
+    entry_path = Path(__file__).resolve().parents[2] / "api" / "index.py"
+    spec = importlib.util.spec_from_file_location("jobguard_vercel_api", entry_path)
+    assert spec is not None and spec.loader is not None
+    vercel_api = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(vercel_api)
+    vercel_client = TestClient(vercel_api.app)
+
+    assert vercel_client.get("/api/health").status_code == 200
+    response = vercel_client.post(
+        "/api/assess",
+        json={"title": "Engineer", "description": "Build software"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["risk_score"] == 25

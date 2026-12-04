@@ -37,6 +37,7 @@ export interface LegacyAnalysisResult {
   salary?: string;
   location?: string;
   contact_email?: string;
+  company_website?: string;
 }
 
 export default function JobAnalyzer({
@@ -50,6 +51,10 @@ export default function JobAnalyzer({
 }) {
   const [jobText, setJobText] = useState('');
   const [jobUrl, setJobUrl] = useState('');
+  const [companyName, setCompanyName] = useState('');
+  const [companyWebsite, setCompanyWebsite] = useState('');
+  const [contactEmail, setContactEmail] = useState('');
+  const [location, setLocation] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [assessment, setAssessment] = useState<AssessmentResponse | null>(null);
@@ -93,6 +98,10 @@ export default function JobAnalyzer({
         body: JSON.stringify({
           title: '',
           description: jobText.trim(),
+          company_name: companyName.trim() || undefined,
+          company_website: companyWebsite.trim() || undefined,
+          contact_email: contactEmail.trim() || undefined,
+          location: location.trim() || undefined,
           source_url: jobUrl.trim() || undefined,
         }),
       });
@@ -109,7 +118,14 @@ export default function JobAnalyzer({
         const checksResponse = await fetch(`${API_BASE_URL}/analyze`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ job_text: jobText, job_url: jobUrl }),
+          body: JSON.stringify({
+            job_text: jobText,
+            job_url: jobUrl,
+            company_name: companyName.trim() || undefined,
+            company_website: companyWebsite.trim() || undefined,
+            contact_email: contactEmail.trim() || undefined,
+            location: location.trim() || undefined,
+          }),
         });
         if (!checksResponse.ok) {
           throw new Error(`Display checks request failed with status ${checksResponse.status}`);
@@ -152,7 +168,8 @@ export default function JobAnalyzer({
           job_title: legacyResult?.job_title,
           salary: legacyResult?.salary,
           location: legacyResult?.location,
-          contact_email: legacyResult?.contact_email
+          contact_email: legacyResult?.contact_email,
+          company_website: legacyResult?.company_website,
         })
       });
       
@@ -291,6 +308,28 @@ export default function JobAnalyzer({
               </div>
 
               <div className="text-center font-mono text-xs" style={{ color: 'rgba(255, 255, 255, 0.15)' }}>── OR ──</div>
+
+              <div className="space-y-2">
+                <div className="text-[10px] font-mono tracking-widest uppercase" style={{ color: 'rgba(255, 255, 255, 0.35)' }}>Optional company details</div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {[
+                    { value: companyName, setValue: setCompanyName, label: 'Company name', placeholder: 'Company name' },
+                    { value: companyWebsite, setValue: setCompanyWebsite, label: 'Company website', placeholder: 'https://company.com' },
+                    { value: contactEmail, setValue: setContactEmail, label: 'Contact email', placeholder: 'recruiter@company.com' },
+                    { value: location, setValue: setLocation, label: 'Job location', placeholder: 'City, state, pincode' },
+                  ].map((field) => (
+                    <input
+                      key={field.label}
+                      type="text"
+                      aria-label={field.label}
+                      value={field.value}
+                      onChange={(event) => field.setValue(event.target.value)}
+                      placeholder={field.placeholder}
+                      className="w-full bg-[#0a0a0a] border border-[#2a2a2a] focus:border-[#ef4444] px-3 py-2 text-xs font-mono text-[#f5f5f5] outline-none"
+                    />
+                  ))}
+                </div>
+              </div>
 
               {/* Glassmorphism Textarea */}
               <div className="relative">
@@ -457,7 +496,8 @@ export default function JobAnalyzer({
               { icon: FileText, label: 'Role', val: legacyResult?.job_title },
               { icon: AlertTriangle, label: 'Pay', val: legacyResult?.salary },
               { icon: XOctagon, label: 'Geo', val: legacyResult?.location },
-              { icon: CheckCircle2, label: 'Mail', val: legacyResult?.contact_email }
+              { icon: CheckCircle2, label: 'Mail', val: legacyResult?.contact_email },
+              { icon: LinkIcon, label: 'Website', val: legacyResult?.company_website }
             ].map((item, idx) => (
               <div key={idx} className="flex items-center justify-between py-3 border-b border-[#2a2a2a]/50">
                 <div className="flex items-center gap-2 text-[#737373] font-mono text-xs">
@@ -581,6 +621,10 @@ export default function JobAnalyzer({
             setLegacyResult(null);
             setJobText('');
             setJobUrl('');
+            setCompanyName('');
+            setCompanyWebsite('');
+            setContactEmail('');
+            setLocation('');
             setIsFinalVerdict(false);
           }}
           className="px-6 py-2 bg-[#1a1a1a] border border-[#2a2a2a] text-[#737373] font-mono text-xs uppercase tracking-widest hover:text-white transition-colors"

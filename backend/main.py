@@ -7,7 +7,6 @@ from extraction.contact_details import extract_contact_details
 from integration_status import record_integration_error, record_integration_success
 from jobguard.assess import assess
 from jobguard.models import JobPosting
-import re
 import os
 import logging
 
@@ -33,6 +32,10 @@ app.add_middleware(
 class JobInput(BaseModel):
     job_text: Optional[str] = ""
     job_url: Optional[str] = ""
+    company_name: Optional[str] = None
+    company_website: Optional[str] = None
+    contact_email: Optional[str] = None
+    location: Optional[str] = None
 
 class ReanalyzeInput(BaseModel):
     job_text: str
@@ -44,6 +47,7 @@ class ReanalyzeInput(BaseModel):
     salary: Optional[str] = "N/A"
     location: Optional[str] = "N/A"
     contact_email: Optional[str] = "N/A"
+    company_website: Optional[str] = None
 
 class Check(BaseModel):
     name: str
@@ -58,6 +62,7 @@ class AnalysisResponse(BaseModel):
     salary: Optional[str] = "N/A"
     location: Optional[str] = "N/A"
     contact_email: Optional[str] = "N/A"
+    company_website: Optional[str] = None
     checks: List[Check]
     red_flags: List[str]
     green_flags: List[str]
@@ -81,16 +86,6 @@ class AssessInput(BaseModel):
     source_url: Optional[str] = None
 
 
-def extract_url_from_text(text: str) -> Optional[str]:
-    url_pattern = r'(https?://[^\s,]+|www\.[^\s,]+\.[a-z]{2,})'
-    match = re.search(url_pattern, text)
-    if match:
-        url = match.group(1)
-        if not url.startswith('http'):
-            url = 'https://' + url
-        return url
-    return None
-
 @app.post("/analyze", response_model=AnalysisResponse)
 async def analyze_job(job: JobInput):
     import asyncio
@@ -101,23 +96,35 @@ async def analyze_job(job: JobInput):
     from checks.hf_check import check_job_scam_hf
     from checks.dns_check import check_email_mx
 
-    ai_result = await analyze_job_posting(job.job_text, job.job_url)
+    job_text = job.job_text or ""
+    contacts = extract_contact_details(job_text)
+    ai_result = await analyze_job_posting(job_text, job.job_url or "")
 
-    target_url = job.job_url
-    if not target_url or target_url == "N/A":
-        found_url = extract_url_from_text(job.job_text)
-        if found_url:
-            target_url = found_url
+    target_url = (
+        (job.company_website or "").strip()
+        or (contacts.urls[0] if contacts.urls else "")
+        or (job.job_url or "").strip()
+    )
 
-    extracted_company = ai_result.company_name if ai_result.company_name else "UNKNOWN_ENTITY"
-    extracted_email = ai_result.contact_email if ai_result.contact_email else ""
+    extracted_company = (
+        (job.company_name or "").strip()
+        or ai_result.company_name
+        or "UNKNOWN_ENTITY"
+    )
+    extracted_email = (
+        (job.contact_email or "").strip()
+        or (contacts.emails[0] if contacts.emails else "")
+        or ai_result.contact_email
+        or ""
+    )
+    location_text = (job.location or "").strip() or job_text
     
     results = await asyncio.gather(
         check_domain_age(target_url),
-        check_pincode(job.job_text),
+        check_pincode(location_text),
         check_mca(extracted_company),
         check_url_safety(target_url),
-        check_job_scam_hf(job.job_text),
+        check_job_scam_hf(job_text),
         check_email_mx(extracted_email)
     )
     
@@ -144,11 +151,15 @@ async def analyze_job(job: JobInput):
     return AnalysisResponse(
         verdict=ai_result.verdict,
         fraud_score=ai_result.fraud_score,
-        company_name=ai_result.company_name or "Unknown",
+        company_name=extracted_company if extracted_company != "UNKNOWN_ENTITY" else "Unknown",
         job_title=ai_result.job_title or "Not Specified",
         salary=ai_result.salary or "N/A",
-        location=ai_result.location or "N/A",
-        contact_email=ai_result.contact_email or "HIDDEN",
+        location=(job.location or "").strip() or ai_result.location or "N/A",
+        contact_email=extracted_email or "HIDDEN",
+        company_website=(
+            (job.company_website or "").strip()
+            or (contacts.urls[0] if contacts.urls else None)
+        ),
         checks=real_checks,
         red_flags=ai_result.red_flags,
         green_flags=ai_result.green_flags,
@@ -184,6 +195,7 @@ async def reanalyze_job(input_data: ReanalyzeInput):
         salary=input_data.salary,
         location=input_data.location,
         contact_email=input_data.contact_email,
+        company_website=input_data.company_website,
         checks=final_checks,
         red_flags=ai_result.red_flags,
         green_flags=ai_result.green_flags,
@@ -198,7 +210,13 @@ async def health_check():
 async def assess_posting(input_data: AssessInput):
     from starlette.concurrency import run_in_threadpool
 
-    posting = JobPosting(**input_data.model_dump())
+    posting_data = input_data.model_dump()
+    contacts = extract_contact_details(input_data.description)
+    if not (posting_data["company_website"] or "").strip() and contacts.urls:
+        posting_data["company_website"] = contacts.urls[0]
+    if not (posting_data["contact_email"] or "").strip() and contacts.emails:
+        posting_data["contact_email"] = contacts.emails[0]
+    posting = JobPosting(**posting_data)
     assessment = await run_in_threadpool(assess, posting)
     return {
         "risk_score": assessment.risk_score,
