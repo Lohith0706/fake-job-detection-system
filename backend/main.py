@@ -126,7 +126,11 @@ async def analyze_job(job: JobInput):
     real_checks = [
         Check(
             name="Primary AI Pattern Analysis",
-            status="fail" if ai_result.fraud_score > 60 else "pass",
+            status=(
+                "unknown"
+                if not ai_result.available
+                else "fail" if ai_result.fraud_score > 60 else "pass"
+            ),
             detail=ai_result.summary,
         ),
         Check(**hf_res),
@@ -162,7 +166,11 @@ async def reanalyze_job(input_data: ReanalyzeInput):
     final_checks = [
         Check(
             name="Forensic Evidence Analysis",
-            status="pass" if ai_result.verdict == "SAFE" else "fail",
+            status=(
+                "unknown"
+                if not ai_result.available
+                else "pass" if ai_result.verdict == "SAFE" else "fail"
+            ),
             detail=ai_result.summary,
         )
     ]

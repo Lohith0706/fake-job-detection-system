@@ -8,6 +8,7 @@ from typing import Optional
 
 from .. import config as cfg
 from ..adapters.groq_client import ChatClient, GroqChatClient, LLMClientError
+from integration_status import record_integration_error, record_integration_success
 from ..models import JobPosting, Reason, SignalResult
 from ..text_features import posting_text
 
@@ -45,6 +46,7 @@ class LLMSignal:
             try:
                 client = GroqChatClient(api_key=api_key)
             except (ImportError, OSError, TypeError, ValueError) as exc:
+                record_integration_error("groq", "Groq client could not be initialized.")
                 _LOGGER.warning("LLM signal unavailable (%s)", type(exc).__name__)
                 return SignalResult.unavailable()
             self._client = client
@@ -83,9 +85,11 @@ class LLMSignal:
             TypeError,
             ValueError,
         ) as exc:
+            record_integration_error("groq", "Groq LLM signal request failed.")
             _LOGGER.warning("LLM signal unavailable (%s)", type(exc).__name__)
             return SignalResult.unavailable()
 
+        record_integration_success("groq")
         score = float(score)
         return SignalResult(
             score=score,

@@ -1,10 +1,17 @@
 import os
 import json
+import logging
 from groq import AsyncGroq
 from pydantic import BaseModel
 from dotenv import load_dotenv
+from integration_status import (
+    record_integration_error,
+    record_integration_success,
+)
 
 load_dotenv(override=True)
+
+DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b"
 
 class AIAnalysisResult(BaseModel):
     verdict: str
@@ -17,32 +24,41 @@ class AIAnalysisResult(BaseModel):
     red_flags: list[str]
     green_flags: list[str]
     summary: str
+    available: bool = True
+
+
+def _unavailable_result(reason: str) -> AIAnalysisResult:
+    return AIAnalysisResult(
+        verdict="UNAVAILABLE",
+        fraud_score=0,
+        red_flags=[],
+        green_flags=[],
+        summary=f"Unavailable: {reason}",
+        available=False,
+    )
+
+
+def _provider_failure_reason(error: Exception) -> str:
+    status_code = getattr(error, "status_code", None)
+    if status_code in (401, 403):
+        return "provider rejected the API key or model access"
+    if status_code == 404:
+        return "configured model is unavailable"
+    if status_code == 429:
+        return "provider rate limit or quota reached"
+    if isinstance(error, (json.JSONDecodeError,)):
+        return "provider returned an invalid response"
+    if "timeout" in type(error).__name__.casefold():
+        return "provider request timed out"
+    if "connection" in type(error).__name__.casefold():
+        return "provider connection failed"
+    return "provider request failed"
 
 async def analyze_job_posting(job_text: str, job_url: str) -> AIAnalysisResult:
     api_key = os.environ.get("GROQ_API_KEY", "")
-    
-    if not api_key.startswith("gsk_"):
-        # Fallback to mock data if no valid key is provided yet
-        return AIAnalysisResult(
-            verdict="HIGH RISK",
-            fraud_score=87,
-            company_name="Mock Company Ltd",
-            job_title="Mock Data Entry Clerk",
-            salary="$4,500/month",
-            location="Remote",
-            contact_email="scammer@gmail.com",
-            red_flags=[
-                "Mock AI Flag: Salary is suspiciously high.",
-                "Mock AI Flag: Vague requirements."
-            ],
-            green_flags=[
-                "Mock AI Flag: Company name provided."
-            ],
-            summary="Mock response (GROQ_API_KEY not set). This posting appears to be a scam."
-        )
+    if not api_key:
+        return _unavailable_result("GROQ_API_KEY is not configured")
 
-    client = AsyncGroq(api_key=api_key)
-    
     prompt = f"""You are an expert fraud investigator specializing in employment scams.
 Analyze the following job posting for potential fraud patterns.
 
@@ -66,8 +82,12 @@ Provide a structured risk assessment in JSON format. Do not include markdown for
 """
 
     try:
+        client = AsyncGroq(api_key=api_key)
+        model = os.environ.get("GROQ_MODEL", DEFAULT_GROQ_MODEL).strip()
+        if not model:
+            model = DEFAULT_GROQ_MODEL
         response = await client.chat.completions.create(
-            model="llama-3.3-70b-versatile",
+            model=model,
             messages=[
                 {"role": "system", "content": "You output JSON matching the requested schema. Nothing else."},
                 {"role": "user", "content": prompt}
@@ -81,22 +101,24 @@ Provide a structured risk assessment in JSON format. Do not include markdown for
         # Strip potential markdown formatting that Llama sometimes adds
         content = content.replace("```json", "").replace("```", "").strip()
         data = json.loads(content)
-        return AIAnalysisResult(**data)
-    except Exception as e:
-        error_msg = str(e)
-        print(f"Failed to parse Groq response or API error: {error_msg}")
-        return AIAnalysisResult(
-            verdict="SUSPICIOUS",
-            fraud_score=50,
-            red_flags=[f"Error connecting to analysis engine: {error_msg}"],
-            green_flags=[],
-            summary="The AI analysis engine encountered an error. Check the server logs."
+        result = AIAnalysisResult(**data)
+        record_integration_success("groq")
+        return result
+    except Exception as error:
+        reason = _provider_failure_reason(error)
+        record_integration_error("groq", reason)
+        logging.getLogger(__name__).warning(
+            "Primary Groq analysis unavailable: %s (%s)",
+            reason,
+            type(error).__name__,
         )
+        return _unavailable_result(reason)
 
 async def reanalyze_with_evidence(job_text: str, job_url: str, evidence: dict) -> AIAnalysisResult:
     """Perform a final verdict after additional evidence is provided by the user."""
     api_key = os.environ.get("GROQ_API_KEY", "")
-    client = AsyncGroq(api_key=api_key)
+    if not api_key:
+        return _unavailable_result("GROQ_API_KEY is not configured")
     
     evidence_str = "\n".join([f"- {k}: {v}" for k, v in evidence.items()])
     
@@ -123,8 +145,12 @@ Schema:
 """
 
     try:
+        client = AsyncGroq(api_key=api_key)
+        model = os.environ.get("GROQ_MODEL", DEFAULT_GROQ_MODEL).strip()
+        if not model:
+            model = DEFAULT_GROQ_MODEL
         response = await client.chat.completions.create(
-            model="llama-3.3-70b-versatile",
+            model=model,
             messages=[
                 {"role": "system", "content": "You are a senior forensic fraud investigator. Provide a binary final verdict (SAFE/HIGH RISK) based on evidence."},
                 {"role": "user", "content": prompt}
@@ -138,7 +164,7 @@ Schema:
         content = content.replace("```json", "").replace("```", "").strip()
         data = json.loads(content)
         # Re-map fields so they fit the AIAnalysisResult (may need defaults)
-        return AIAnalysisResult(
+        result = AIAnalysisResult(
             **data,
             company_name=None,
             job_title=None,
@@ -146,6 +172,14 @@ Schema:
             location=None,
             contact_email=None
         )
-    except Exception as e:
-        print(f"Reanalysis failed: {str(e)}")
-        return await analyze_job_posting(job_text, job_url) # Fallback to standard
+        record_integration_success("groq")
+        return result
+    except Exception as error:
+        reason = _provider_failure_reason(error)
+        record_integration_error("groq", reason)
+        logging.getLogger(__name__).warning(
+            "Groq evidence re-analysis unavailable: %s (%s)",
+            reason,
+            type(error).__name__,
+        )
+        return _unavailable_result(reason)
