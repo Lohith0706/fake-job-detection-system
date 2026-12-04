@@ -6,6 +6,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 import main
+import integration_status
 from jobguard import config
 import jobguard.assess as assess_module
 from jobguard.models import Assessment, Confidence, Reason, Verdict
@@ -14,11 +15,26 @@ from jobguard.models import Assessment, Confidence, Reason, Verdict
 client = TestClient(main.app)
 
 
-def test_health_endpoint_remains_available() -> None:
+def test_health_endpoint_remains_available(monkeypatch) -> None:
+    monkeypatch.setattr(integration_status, "_LAST_ERRORS", {})
+    monkeypatch.setenv("GROQ_API_KEY", "unit-test-placeholder")
+    monkeypatch.delenv("HF_API_KEY", raising=False)
+    monkeypatch.delenv("VT_API_KEY", raising=False)
+
     response = client.get("/health")
 
     assert response.status_code == 200
-    assert response.json() == {"status": "ok", "service": "jobguard-api"}
+    assert response.json() == {
+        "status": "ok",
+        "service": "jobguard-api",
+        "integrations": {
+            "groq": {"status": "configured"},
+            "hugging_face": {"status": "not_configured"},
+            "virus_total": {"status": "not_configured"},
+            "whois": {"status": "configured"},
+            "search": {"status": "configured"},
+        },
+    }
 
 
 def test_assess_endpoint_returns_json_assessment(monkeypatch) -> None:

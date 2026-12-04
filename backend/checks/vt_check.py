@@ -2,6 +2,7 @@ import os
 import httpx
 import asyncio
 from urllib.parse import urlparse
+from integration_status import record_integration_error, record_integration_success
 
 async def check_url_safety(url: str) -> dict:
     if not url or url.startswith("http://localhost") or "127.0.0.1" in url:
@@ -33,6 +34,7 @@ async def check_url_safety(url: str) -> dict:
             )
 
         if response.status_code == 404:
+            record_integration_success("virus_total")
             # URL hasn't been scanned before - for hackathon, we'll return a cautious pass
             return {
                 "name": "URL Threat Scan",
@@ -41,6 +43,10 @@ async def check_url_safety(url: str) -> dict:
             }
 
         if response.status_code != 200:
+            record_integration_error(
+                "virus_total",
+                f"VirusTotal returned HTTP {response.status_code}.",
+            )
             return {
                 "name": "URL Threat Scan",
                 "status": "unknown",
@@ -53,6 +59,7 @@ async def check_url_safety(url: str) -> dict:
         suspicious = stats.get("suspicious", 0)
 
         if malicious > 0:
+            record_integration_success("virus_total")
             return {
                 "name": "URL Threat Scan",
                 "status": "fail",
@@ -60,6 +67,8 @@ async def check_url_safety(url: str) -> dict:
             }
         
         if suspicious > 0:
+            record_integration_success("virus_total")
+            record_integration_success("virus_total")
             return {
                 "name": "URL Threat Scan",
                 "status": "fail",
@@ -73,6 +82,9 @@ async def check_url_safety(url: str) -> dict:
         }
 
     except Exception as e:
+        record_integration_error(
+            "virus_total", "VirusTotal request unavailable (temporary network/provider error)."
+        )
         return {
             "name": "URL Threat Scan",
             "status": "unknown",

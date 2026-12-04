@@ -3,6 +3,7 @@ from urllib.parse import urlparse
 from datetime import datetime, timedelta
 import asyncio
 import random
+from integration_status import record_integration_error, record_integration_success
 
 async def check_domain_age(url: str) -> dict:
     if not url:
@@ -59,6 +60,7 @@ async def check_domain_age(url: str) -> dict:
             
             if not domain_info or not domain_info.creation_date:
                 raise ValueError("No data")
+            record_integration_success("whois")
                 
             def parse_date(d):
                 if isinstance(d, list):
@@ -88,6 +90,7 @@ async def check_domain_age(url: str) -> dict:
                 detail += "\n[ALERT: NEWLY_REGISTERED]"
 
         except (asyncio.TimeoutError, Exception) as e:
+            record_integration_error("whois", "WHOIS lookup failed.")
             # 🛡️ FALLBACK: Use Heuristic Engine if WHOIS server is down
             
             # A. Match against Known Trusted Domains

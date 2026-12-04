@@ -204,7 +204,13 @@ async def reanalyze_job(input_data: ReanalyzeInput):
 
 @app.get("/health")
 async def health_check():
-    return {"status": "ok", "service": "jobguard-api"}
+    from integration_status import get_integration_status
+
+    return {
+        "status": "ok",
+        "service": "jobguard-api",
+        "integrations": get_integration_status(),
+    }
 
 @app.post("/assess")
 async def assess_posting(input_data: AssessInput):

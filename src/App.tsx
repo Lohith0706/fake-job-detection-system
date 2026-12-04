@@ -8,6 +8,20 @@ import Chatbot from './components/Chatbot';
 import BackgroundEffects from './components/BackgroundEffects';
 import OsintSearch from './components/OsintSearch';
 import LiveTerminal from './components/LiveTerminal';
+import { API_BASE_URL } from './config';
+
+interface IntegrationHealth {
+  status: 'configured' | 'not_configured' | 'last_error';
+  message?: string;
+}
+
+const INTEGRATION_LABELS: Record<string, string> = {
+  groq: 'GROQ',
+  hugging_face: 'HUGGING FACE',
+  virus_total: 'VIRUSTOTAL',
+  whois: 'WHOIS',
+  search: 'INTELLIGENCE SEARCH',
+};
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('analyzer');
@@ -18,11 +32,7 @@ export default function App() {
 
   const [logs, setLogs] = useState<any[]>(() => [
     { id: '1', type: 'info', timestamp: new Date().toISOString(), message: 'JOBGUARD_CORE OS [VERSION 2.0.4] INITIALIZED.' },
-    { id: '2', type: 'debug', timestamp: new Date().toISOString(), message: 'ESTABLISHING SECURE TUNNEL TO INTELLIGENCE CLUSTERS...' },
-    { id: '3', type: 'success', timestamp: new Date().toISOString(), message: 'GROQ_MODEL/LLAMA_3.3_70B: CONNECTED.' },
-    { id: '4', type: 'success', timestamp: new Date().toISOString(), message: 'CYBER_THREAT_API/VIRUSTOTAL: READY.' },
-    { id: '5', type: 'success', timestamp: new Date().toISOString(), message: 'ENSEMBLE_ML/HUGGINGFACE: SYNCHRONIZED.' },
-    { id: '6', type: 'info', timestamp: new Date().toISOString(), message: 'SYSTEM STATUS: OPTIMAL. LISTENING FOR ANALYSIS TRIGGERS...' }
+    { id: '2', type: 'info', timestamp: new Date().toISOString(), message: 'INTEGRATION STATUS IS LOADED FROM BACKEND HEALTH.' },
   ]);
 
   React.useEffect(() => {
@@ -37,6 +47,59 @@ export default function App() {
     };
     return () => bc.close();
   }, []);
+
+  React.useEffect(() => {
+    if (activeTab !== 'terminal') return;
+
+    let cancelled = false;
+    const loadIntegrationStatus = async () => {
+      try {
+        const response = await fetch(`${API_BASE_URL}/health`);
+        if (!response.ok) throw new Error('Health request failed');
+        const health = await response.json() as { integrations?: Record<string, IntegrationHealth> };
+        if (!health.integrations) throw new Error('Integration status missing');
+
+        const timestamp = new Date().toISOString();
+        const statusLogs = Object.entries(health.integrations).map(([name, integration]) => {
+          const label = INTEGRATION_LABELS[name] || name.toUpperCase();
+          const detail = integration.message ? ` — ${integration.message}` : '';
+          const type = integration.status === 'configured'
+            ? 'success'
+            : integration.status === 'last_error' ? 'error' : 'warn';
+          return {
+            id: `integration-status-${name}`,
+            timestamp,
+            type,
+            message: `${label}: ${integration.status.toUpperCase()}${detail}`,
+          };
+        });
+
+        if (!cancelled) {
+          setLogs((previous) => [
+            ...previous.filter((log) => !log.id.startsWith('integration-status-')),
+            ...statusLogs,
+          ]);
+        }
+      } catch {
+        if (!cancelled) {
+          setLogs((previous) => [
+            ...previous.filter((log) => log.id !== 'integration-status-error'),
+            {
+              id: 'integration-status-error',
+              timestamp: new Date().toISOString(),
+              type: 'error',
+              message: 'Could not load live integration status from the backend.',
+            },
+          ]);
+        }
+      }
+    };
+
+    void loadIntegrationStatus();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab]);
 
   const saveToHistory = (
     assessment: AssessmentResponse,
