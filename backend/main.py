@@ -3,10 +3,16 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from typing import Optional, List, Dict
 from analyzer import analyze_job_posting, reanalyze_with_evidence
+from extraction.contact_details import extract_contact_details
+from integration_status import record_integration_error, record_integration_success
 from jobguard.assess import assess
 from jobguard.models import JobPosting
 import re
 import os
+import logging
+
+DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b"
+CHAT_UNAVAILABLE_REPLY = "The assistant is temporarily unavailable. Please try again later."
 
 app = FastAPI(
     title="JobGuard API",
@@ -217,14 +223,9 @@ class ChatInput(BaseModel):
 
 @app.post("/chat")
 async def chat_with_assistant(chat: ChatInput):
-    import os
-    from groq import AsyncGroq
-    
     api_key = os.environ.get("GROQ_API_KEY", "")
     if not api_key:
-        return {"reply": "ERROR: Security engine offline. API key not found."}
-
-    client = AsyncGroq(api_key=api_key)
+        return {"reply": CHAT_UNAVAILABLE_REPLY}
     
     messages = [
         {"role": "system", "content": """You are JobGuard Assistant, an expert in detecting employment scams and recruitment fraud. Help users identify red flags. Always use a clean, structured layout:
@@ -241,11 +242,31 @@ async def chat_with_assistant(chat: ChatInput):
     messages.append({"role": "user", "content": chat.message})
 
     try:
+        from groq import AsyncGroq
+
+        client = AsyncGroq(api_key=api_key)
+        model = os.environ.get("GROQ_MODEL", DEFAULT_GROQ_MODEL).strip()
+        if not model:
+            model = DEFAULT_GROQ_MODEL
         completion = await client.chat.completions.create(
-            model="llama-3.3-70b-versatile",
+            model=model,
             messages=messages,
             max_tokens=300
         )
+        record_integration_success("groq")
         return {"reply": completion.choices[0].message.content}
-    except Exception as e:
-        return {"reply": f"ERROR: Connection to intelligence server failed. {str(e)}"}
+    except Exception as error:
+        status_code = getattr(error, "status_code", None)
+        if status_code in (401, 403):
+            reason = "Groq rejected the API key or model access."
+        elif status_code == 404:
+            reason = "The configured Groq model is unavailable."
+        elif status_code == 429:
+            reason = "Groq rate limit or quota reached."
+        else:
+            reason = "Groq chat request failed."
+        record_integration_error("groq", reason)
+        logging.getLogger(__name__).error(
+            "Chat provider unavailable (%s)", type(error).__name__
+        )
+        return {"reply": CHAT_UNAVAILABLE_REPLY}
