@@ -1,6 +1,8 @@
 import os
 import httpx
 import asyncio
+import logging
+from integration_status import record_integration_error, record_integration_success
 
 async def check_job_scam_hf(job_text: str) -> dict:
     if not job_text or len(job_text) < 50:
@@ -31,6 +33,7 @@ async def check_job_scam_hf(job_text: str) -> dict:
             response = await client.post(hf_url, headers=headers, json=payload)
 
         if response.status_code == 503:
+            record_integration_error("hugging_face", "Hugging Face model is warming up.")
             return {
                 "name": "Ensemble AI Classifier",
                 "status": "unknown",
@@ -38,6 +41,7 @@ async def check_job_scam_hf(job_text: str) -> dict:
             }
 
         if response.status_code in [404, 410]:
+            record_integration_error("hugging_face", "Hugging Face model is unavailable.")
             # HACKATHON SAFE: Fallback to local heuristic engine if HF is deprecated/missing
             scam_keywords = ["whatsapp", "daily pay", "no experience", "tg link", "telegram", "crypto"]
             matches = [kw for kw in scam_keywords if kw in job_text.lower()]
@@ -54,6 +58,10 @@ async def check_job_scam_hf(job_text: str) -> dict:
             }
 
         if response.status_code != 200:
+            record_integration_error(
+                "hugging_face",
+                f"Hugging Face returned HTTP {response.status_code}.",
+            )
             return {
                 "name": "Ensemble AI Classifier",
                 "status": "unknown",
@@ -73,14 +81,29 @@ async def check_job_scam_hf(job_text: str) -> dict:
             real_pred = next((p for p in predictions if p["label"] == "LABEL_0"), None)
 
             if scam_pred:
+                record_integration_success("hugging_face")
                 score = scam_pred["score"]
                 if score > 0.7:
+                    if not real_pred:
+                        record_integration_error(
+                            "hugging_face", "Hugging Face returned unexpected prediction data."
+                        )
+                        return {
+                            "name": "Ensemble AI Classifier",
+                            "status": "unknown",
+                            "detail": "Model returned unexpected data format."
+                        }
+
+                    record_integration_success("hugging_face")
                     return {
                         "name": "Ensemble AI Classifier",
                         "status": "fail",
                         "detail": f"DISTILBERT model reports high confidence ({int(score*100)}%) that this text matches scam templates."
                     }
                 elif score > 0.4:
+                    record_integration_error(
+                        "hugging_face", "Hugging Face returned unexpected prediction data."
+                    )
                     return {
                         "name": "Ensemble AI Classifier",
                         "status": "unknown",
@@ -99,11 +122,29 @@ async def check_job_scam_hf(job_text: str) -> dict:
             "detail": "Model returned unexpected data format."
         }
 
-    except Exception as e:
+    except (httpx.RequestError, OSError) as error:
+        record_integration_error(
+            "hugging_face", "Hugging Face request unavailable (temporary network/provider error)."
+        )
+        logging.getLogger(__name__).warning(
+            "Hugging Face inference request failed (%s)", type(error).__name__
+        )
         return {
             "name": "Ensemble AI Classifier",
             "status": "unknown",
-            "detail": f"ML Inference failed: {str(e)}"
+            "detail": "Hugging Face request unavailable (temporary network/provider error)."
+        }
+    except Exception as error:
+        record_integration_error(
+            "hugging_face", "Hugging Face response could not be processed."
+        )
+        logging.getLogger(__name__).warning(
+            "Hugging Face inference response failed (%s)", type(error).__name__
+        )
+        return {
+            "name": "Ensemble AI Classifier",
+            "status": "unknown",
+            "detail": "Hugging Face response could not be processed."
         }
 
 if __name__ == "__main__":
