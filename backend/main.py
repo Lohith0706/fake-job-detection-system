@@ -219,11 +219,14 @@ async def assess_posting(input_data: AssessInput):
 
 @app.post("/search/intelligence")
 async def search_intelligence(search: SearchInput):
-    from search_engine import get_corporate_intelligence
-    intel = await get_corporate_intelligence(search.query)
-    if not intel:
-        return {"status": "error", "message": "Could not retrieve intelligence for this entity."}
-    return intel
+    from search_engine import (
+        CorporateIntelLookupError,
+        get_corporate_intelligence,
+    )
+    try:
+        return await get_corporate_intelligence(search.query)
+    except CorporateIntelLookupError as error:
+        return {"status": "error", "message": str(error)}
 
 class ChatInput(BaseModel):
     message: str
