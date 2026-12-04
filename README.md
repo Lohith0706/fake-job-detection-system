@@ -8,6 +8,21 @@ An automated employment fraud detection matrix. JobGuard aggregates 7 specialize
 - **Primary AI**: Groq Llama 3.3
 - **Network Sensors**: VirusTotal, DNS MX Validation, MCA Registry (simulated), Indian Pincode API
 
+## Deployment
+
+The base application does not require environment variables. Set these optional
+variables in the hosting platform to configure integrations and deployment:
+
+| Variable | Required? | Purpose |
+| --- | --- | --- |
+| `GROQ_API_KEY` | Optional | Enables Groq-backed chat, analysis, and intelligence search. |
+| `GROQ_MODEL` | Optional | Overrides the configured Groq model. |
+| `JOBGUARD_LLM_ENABLED` | Optional | Enables the optional Groq signal in `/api/assess`. |
+| `HF_API_KEY` | Optional | Enables the Hugging Face legacy check. |
+| `VT_API_KEY` | Optional | Enables the VirusTotal legacy check. |
+| `ALLOWED_ORIGINS` | Optional | Sets allowed backend CORS origins; defaults to `*`. |
+| `VITE_API_URL` | Optional | Overrides the frontend API base URL; production defaults to `/api`. |
+
 ## Setup Instructions
 
 ### Backend Setup
@@ -15,7 +30,7 @@ An automated employment fraud detection matrix. JobGuard aggregates 7 specialize
 2. `python -m venv venv`
 3. `venv\Scripts\activate` (Windows)
 4. `pip install -r requirements.txt`
-5. Configure `.env` with required API keys (Groq, HuggingFace, VirusTotal).
+5. Set any optional integration variables listed in the Deployment section.
 6. Run the server: `python -m uvicorn main:app --reload --port 8000`
 
 ### Frontend Setup
