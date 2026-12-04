@@ -34,7 +34,7 @@ def make_signal(response: HttpResponse, whois: WhoisResult) -> CompanySignal:
     )
 
 
-def test_missing_website_scores_no_website_reason() -> None:
+def test_missing_website_without_contact_email_is_unavailable() -> None:
     result = make_signal(
         HttpResponse(url="", status_code=200),
         WhoisResult(domain="", age_days=1000),
@@ -43,6 +43,22 @@ def test_missing_website_scores_no_website_reason() -> None:
             title="Analyst",
             description="Analyze data",
             company_name="Acme",
+        )
+    )
+
+    assert result == SignalResult.unavailable()
+
+
+def test_missing_website_with_contact_email_still_scores_missing_website() -> None:
+    result = make_signal(
+        HttpResponse(url="", status_code=200),
+        WhoisResult(domain="", age_days=1000),
+    ).analyze(
+        JobPosting(
+            title="Analyst",
+            description="Analyze data",
+            company_name="Acme",
+            contact_email="jobs@gmail.com",
         )
     )
 

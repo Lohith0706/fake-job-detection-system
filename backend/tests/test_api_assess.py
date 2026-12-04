@@ -82,7 +82,8 @@ def test_assess_endpoint_runs_core_signals_without_network(monkeypatch) -> None:
     assert response.status_code == 200
     body = response.json()
     assert set(body["components"]) == {"rules", "ml", "company", "salary"}
-    assert body["components"]["company"] == 30.0
+    assert body["components"]["company"] is None
+    assert "company" not in body["weights_used"]
     assert body["components"]["salary"] is None
     assert body["components"]["ml"] is not None
 

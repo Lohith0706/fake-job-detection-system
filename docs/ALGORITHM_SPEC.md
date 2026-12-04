@@ -131,11 +131,15 @@ event, caches successful domain ages for 24 hours, and reports timeout status.
 | `EMAIL_DOMAIN_MISMATCH` | 15 | At least one contact email exists and none match the website domain. |
 | `COMPANY_NAME_NOT_ON_SITE` | 10 | A non-generic company name is absent from visible page text. |
 
-No website returns the missing-website reason without making network calls.
-An HTTP status error can score as unreachable; a DNS/transport failure or
+When both the website and contact-email domain are absent, the company signal
+returns `SignalResult.unavailable()` without making network calls, so the
+combiner excludes its weight and renormalizes the remaining signals. If a
+contact email is provided but no website is supplied, the signal reports the
+missing-website reason. A provided but invalid/unreachable website or a newly
+registered domain can add risk as described above; a DNS/transport failure or
 timeout, an RDAP error, or a WHOIS/RDAP timeout returns
-`SignalResult.unavailable()` so the combiner excludes the company weight.
-Available company reasons are summed and capped at 100.
+`SignalResult.unavailable()`. Available company reasons are summed and capped
+at 100.
 
 ## Salary signal
 

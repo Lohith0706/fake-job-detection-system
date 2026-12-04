@@ -13,6 +13,7 @@ from ..adapters.whois_client import DefaultWhoisClient, WhoisClient
 from ..domains import email_domain, host_of, registrable_domain
 from ..models import JobPosting, Reason, SignalResult
 from ..patterns import norm
+from integration_status import record_integration_error, record_integration_success
 
 SIGNAL_NAME = "company"
 _TAG_RE = re.compile(r"<[^>]+>")
@@ -120,6 +121,11 @@ class CompanySignal:
         host = host_of(posting.company_website)
         site_domain = registrable_domain(host)
         if not host or not site_domain:
+            website_provided = bool(
+                posting.company_website and posting.company_website.strip()
+            )
+            if not website_provided and not _email_domains(posting):
+                return SignalResult.unavailable()
             add_reason(
                 "NO_WEBSITE_OR_UNREACHABLE",
                 "Company website is missing or invalid",
@@ -129,9 +135,12 @@ class CompanySignal:
         try:
             whois_result = self._whois.lookup(site_domain)
         except (TimeoutError, socket.timeout, OSError):
+            record_integration_error("whois", "RDAP registration lookup failed.")
             return SignalResult.unavailable()
         if whois_result.timed_out or whois_result.error:
+            record_integration_error("whois", "RDAP registration lookup failed.")
             return SignalResult.unavailable()
+        record_integration_success("whois")
         age_days = whois_result.age_days
         if age_days is not None:
             if (
