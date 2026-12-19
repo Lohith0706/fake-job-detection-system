@@ -27,6 +27,23 @@ export interface AssessmentResponse {
   weights_used: Record<string, number>;
 }
 
+export function buildAssessmentSummary(assessment: AssessmentResponse): string {
+  const verdict = assessment.verdict === 'LIKELY_SCAM' ? 'LIKELY SCAM' : assessment.verdict;
+  const signalScores = Object.entries(assessment.components)
+    .filter(([, score]) => score !== null)
+    .map(([name, score]) => `${name.toUpperCase()} ${Math.round(score as number)}/100`);
+  const findings = (assessment.reasons ?? [])
+    .map((reason) => reason.message?.trim())
+    .filter((message): message is string => Boolean(message))
+    .slice(0, 2);
+
+  return [
+    `Combined assessment: ${verdict} (${assessment.risk_score}/100).`,
+    signalScores.length ? `Individual signal scores: ${signalScores.join('; ')}.` : '',
+    findings.length ? `Key findings: ${findings.join('; ')}.` : '',
+  ].filter(Boolean).join(' ');
+}
+
 export interface LegacyAnalysisResult {
   verdict: string;
   fraud_score: number;
@@ -45,12 +62,15 @@ export interface LegacyAnalysisResult {
 
 export default function JobAnalyzer({
   onAnalysisComplete,
+  onReportClear,
 }: {
   onAnalysisComplete?: (
     assessment: AssessmentResponse,
     legacyResult: LegacyAnalysisResult | null,
-    url: string
+    url: string,
+    caseId: string
   ) => void;
+  onReportClear?: () => void;
 }) {
   const [jobText, setJobText] = useState('');
   const [jobUrl, setJobUrl] = useState('');
@@ -84,6 +104,7 @@ export default function JobAnalyzer({
     }
 
     setLoading(true);
+    onReportClear?.();
     setError('');
     setAssessment(null);
     setLegacyResult(null);
@@ -140,7 +161,7 @@ export default function JobAnalyzer({
         setLegacyCheckError('Display-only checks could not be loaded. The assessment is still available.');
       }
 
-      onAnalysisComplete?.(assessed, legacy, jobUrl);
+      onAnalysisComplete?.(assessed, legacy, jobUrl, caseIdRef.current);
     } catch {
       emitLog('error', 'ASSESSMENT FAILED. The service may be busy.');
       setError("We couldn't assess this posting; the service is busy, try again.");
@@ -179,15 +200,43 @@ export default function JobAnalyzer({
       
       if (!res.ok) throw new Error('Reanalysis failed');
       const data = await res.json();
-      
-      caseIdRef.current = `CASE-${Math.floor(1000 + Math.random() * 9000)}-IDENTIFIED`;
-      setLegacyResult(data as LegacyAnalysisResult);
+
+      if (data.available === false || data.verdict === 'UNAVAILABLE') {
+        setLegacyCheckError(data.summary || 'Evidence review is temporarily unavailable.');
+        return;
+      }
+
+      const evidenceScore = Math.max(0, Math.min(100, Number(data.fraud_score) || 0));
+      const finalVerdict: AssessmentResponse['verdict'] =
+        data.verdict === 'SAFE' ? 'SAFE' :
+          data.verdict === 'SUSPICIOUS' ? 'SUSPICIOUS' :
+            data.verdict === 'HIGH RISK' || data.verdict === 'LIKELY_SCAM' ? 'LIKELY_SCAM' :
+              evidenceScore <= 34 ? 'SAFE' : evidenceScore <= 64 ? 'SUSPICIOUS' : 'LIKELY_SCAM';
+      const finalAssessment: AssessmentResponse = {
+        risk_score: evidenceScore,
+        verdict: finalVerdict,
+        available_signals: ['evidence_review'],
+        reasons: (Array.isArray(data.red_flags) ? data.red_flags : []).map((message: string) => ({
+          signal: 'evidence_review',
+          code: 'EVIDENCE_REVIEW',
+          message,
+        })),
+        components: { evidence_review: evidenceScore },
+        weights_used: { evidence_review: 1 },
+      };
+      const finalResult = data as LegacyAnalysisResult;
+
+      setAssessment(finalAssessment);
+      setLegacyResult(finalResult);
       setIsFinalVerdict(true);
+      setLegacyCheckError('');
+      onAnalysisComplete?.(finalAssessment, finalResult, jobUrl, caseIdRef.current);
       emitLog('success', 'INVESTIGATION_CLOSED: FINAL_VERDICT_ESTABLISHED.');
       
       // Scroll to top to show final result
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
+      setLegacyCheckError('Evidence review failed. Please try again.');
       emitLog('error', 'SYSTEM_FAILURE during evidence reprocessed.');
     } finally {
       setReloading(false);
@@ -425,6 +474,7 @@ export default function JobAnalyzer({
     ...assessment,
     ...legacyResult,
     verdict: assessment.verdict,
+    summary: buildAssessmentSummary(assessment),
     available_signals: assessment.available_signals ?? Object.entries(assessment.components)
       .filter(([, score]) => score !== null)
       .map(([signal]) => signal),
@@ -494,6 +544,9 @@ export default function JobAnalyzer({
             <p className="mt-3 text-[10px] font-mono text-[#737373]">
               FINAL_VERDICT_MODE: INCONCLUSIVE_STATE_REMOVAL_ENABLED
             </p>
+            {legacyCheckError && (
+              <p className="mt-3 text-xs font-mono text-[#f59e0b]" role="alert">{legacyCheckError}</p>
+            )}
           </div>
         </motion.div>
       )}
@@ -502,6 +555,7 @@ export default function JobAnalyzer({
       <div className="mt-10 flex justify-center gap-4">
         <button
           onClick={() => {
+            onReportClear?.();
             setAssessment(null);
             setLegacyResult(null);
             setJobText('');

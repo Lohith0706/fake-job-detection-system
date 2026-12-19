@@ -169,7 +169,7 @@ export default function ResultReport({
                 {classification}
               </span>
               {isFinalVerdict && (
-                <span className="font-mono text-[10px] font-bold text-[#22c55e]">[ DATA_VERIFIED ]</span>
+                <span className="font-mono text-[10px] font-bold text-[#22c55e]">[ EVIDENCE REVIEWED ]</span>
               )}
             </div>
             <h2 className="break-words font-mono text-xl font-bold uppercase tracking-wider text-[#f5f5f5]">

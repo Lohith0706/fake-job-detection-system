@@ -3,6 +3,7 @@ import { ShieldAlert, Activity, FileText, Search, Terminal, Lock, User } from 'l
 import JobAnalyzer, {
   type AssessmentResponse,
   type LegacyAnalysisResult,
+  buildAssessmentSummary,
 } from './components/JobAnalyzer';
 import Chatbot from './components/Chatbot';
 import BackgroundEffects from './components/BackgroundEffects';
@@ -29,6 +30,7 @@ export default function App() {
     const saved = localStorage.getItem('jg_history');
     return saved ? JSON.parse(saved) : [];
   });
+  const [currentReport, setCurrentReport] = useState<Record<string, unknown> | null>(null);
 
   const [logs, setLogs] = useState<any[]>(() => [
     { id: '1', type: 'info', timestamp: new Date().toISOString(), message: 'JOBGUARD_CORE OS [VERSION 2.0.4] INITIALIZED.' },
@@ -104,10 +106,11 @@ export default function App() {
   const saveToHistory = (
     assessment: AssessmentResponse,
     legacyResult: LegacyAnalysisResult | null,
-    jobUrl: string
+    jobUrl: string,
+    caseId: string
   ) => {
     const newEntry = {
-      id: `CASE-${Math.floor(1000 + Math.random() * 9000)}`,
+      id: caseId,
       timestamp: new Date().toISOString(),
       company: legacyResult?.company_name || 'UNKNOWN',
       verdict: assessment.verdict,
@@ -116,15 +119,29 @@ export default function App() {
       location: legacyResult?.location,
       title: legacyResult?.job_title
     };
-    const updatedHistory = [newEntry, ...history].slice(0, 50);
+    const alreadyRecorded = history.some((entry: any) => entry.id === caseId);
+    const updatedHistory = alreadyRecorded
+      ? history.map((entry: any) => entry.id === caseId ? newEntry : entry)
+      : [newEntry, ...history].slice(0, 50);
     setHistory(updatedHistory);
     localStorage.setItem('jg_history', JSON.stringify(updatedHistory));
+    setCurrentReport({
+      company_name: legacyResult?.company_name || 'UNKNOWN',
+      job_title: legacyResult?.job_title || 'Not specified',
+      verdict: assessment.verdict,
+      risk_score: assessment.risk_score,
+      confidence: assessment.confidence,
+      summary: buildAssessmentSummary(assessment),
+      red_flags: legacyResult?.red_flags ?? [],
+      green_flags: legacyResult?.green_flags ?? [],
+      reasons: (assessment.reasons ?? []).map((reason) => reason.message).filter(Boolean),
+    });
   };
 
   const renderContent = () => {
     switch (activeTab) {
       case 'analyzer':
-        return <JobAnalyzer onAnalysisComplete={saveToHistory} />;
+        return <JobAnalyzer onAnalysisComplete={saveToHistory} onReportClear={() => setCurrentReport(null)} />;
       case 'dashboard':
         return (
           <div className="h-full flex flex-col font-mono max-w-4xl mx-auto w-full">
@@ -231,7 +248,7 @@ export default function App() {
       case 'terminal':
         return <LiveTerminal logs={logs} />;
       default:
-        return <JobAnalyzer onAnalysisComplete={saveToHistory} />;
+        return <JobAnalyzer onAnalysisComplete={saveToHistory} onReportClear={() => setCurrentReport(null)} />;
     }
   };
 
@@ -287,7 +304,7 @@ export default function App() {
         </main>
       </div>
 
-      <Chatbot />
+      <Chatbot currentReport={currentReport} />
     </div>
   );
 }

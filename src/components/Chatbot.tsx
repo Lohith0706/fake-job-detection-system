@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { MessageSquare, X, Send, Loader2, ShieldCheck } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { API_BASE_URL } from '../config';
-export default function Chatbot() {
+export default function Chatbot({ currentReport }: { currentReport: Record<string, unknown> | null }) {
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<{role: string, text: string}[]>([
     { role: 'model', text: 'SYSTEM ONLINE. JobGuard Assistant ready. Input query or suspicious data.' }
@@ -31,7 +31,7 @@ export default function Chatbot() {
       const response = await fetch(`${API_BASE_URL}/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: userMsg, history: messages })
+        body: JSON.stringify({ message: userMsg, history: messages, current_report: currentReport })
       });
       const data = await response.json();
       setMessages(prev => [...prev, { role: 'model', text: data.reply || 'ERROR: No response from server.' }]);
