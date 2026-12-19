@@ -77,13 +77,40 @@ _NEG_WINDOW = 60
 _NEG_MAX_TOKENS = 6
 
 
-def _is_negated_before(text: str, start: int) -> bool:
+# Assurance phrases: "does not require candidates to pay ...", "will never ask you to share ...".
+# The token-distance check above misses these when the sentence is long, so a negated
+# charging/contacting verb earlier in the same clause also counts as a negation.
+_ASSURE_VERBS = (
+    r"(?:ask(?:s|ing)?|requir(?:e|es|ing)|request(?:s|ing)?|charg(?:e|es|ing)|collect(?:s|ing)?"
+    r"|demand(?:s|ing)?|tak(?:e|es|ing)|accept(?:s|ing)?|seek(?:s|ing)?|levy|levies"
+    r"|impos(?:e|es|ing)|involv(?:e|es|ing)|contact(?:s|ing)?|messag(?:e|es|ing)|call(?:s|ing)?"
+    r"|guarantee(?:s|ing)?|promis(?:e|es|ing)|shar(?:e|es|ing)|disclos(?:e|es|ing)"
+    r"|provid(?:e|es|ing)|send(?:s|ing)?)"
+)
+_ASSURANCE_RE = re.compile(
+    r"(?:\bnot|\bnever|n't)\s+(?!(?:hesitate|forget|fail|wait|delay|miss|worry|ignore)\b)"
+    r"(?:\w+\s+){0,2}?" + _ASSURE_VERBS + r"\b"
+    r"|(?:\bnot|\bnever|n't)\s+(?:be\s+)?(?:asked|required|charged|expected|requested)\b"
+)
+_ASSURE_WINDOW = 160
+# A new positive demand ("... and require a registration fee") starts a new clause.
+_POSITIVE_AND = re.compile(r"\band\s+(?:also\s+)?(?:requir|ask|charg|collect|demand)\w*")
+_CLAUSE_CUT = re.compile(
+    r"[.!?;:\n,]|\b(?:but|however|except|although|though|yet)\b"
+    r"|\band\s+(?:also\s+)?(?:requir|ask|charg|collect|demand)\w*"
+)
+
+
+def _is_negated_near(text: str, start: int) -> bool:
     window = text[max(0, start - _NEG_WINDOW):start]
     last = None
     for last in _HARD.finditer(window):
         pass
     if last is not None:
         window = window[last.end():]
+    pos = list(_POSITIVE_AND.finditer(window))
+    if pos:
+        window = window[pos[-1].end():]
     negs = list(_NEG.finditer(window))
     if not negs:
         return False
@@ -96,16 +123,36 @@ def _is_negated_before(text: str, start: int) -> bool:
     return all(t in _LIST_FILLER for t in tokens)
 
 
-def _has_unnegated(
+def _assured_before(text: str, start: int) -> bool:
+    window = text[max(0, start - _ASSURE_WINDOW):start]
+    last = None
+    for last in _CLAUSE_CUT.finditer(window):
+        pass
+    if last is not None:
+        window = window[last.end():]
+    return bool(_ASSURANCE_RE.search(window))
+
+
+def _is_negated_before(text: str, start: int) -> bool:
+    return _is_negated_near(text, start) or _assured_before(text, start)
+
+
+def _first_unnegated(
     pattern: "re.Pattern[str]", text: str, *, after_neg: Optional["re.Pattern[str]"] = None
-) -> bool:
+) -> "Optional[re.Match[str]]":
     for m in pattern.finditer(text):
         if _is_negated_before(text, m.start()):
             continue
         if after_neg is not None and after_neg.match(text[m.end(): m.end() + 40]):
             continue
-        return True
-    return False
+        return m
+    return None
+
+
+def _has_unnegated(
+    pattern: "re.Pattern[str]", text: str, *, after_neg: Optional["re.Pattern[str]"] = None
+) -> bool:
+    return _first_unnegated(pattern, text, after_neg=after_neg) is not None
 
 
 # --------------------------------------------------------------------------
@@ -139,30 +186,22 @@ _FEE_AFTER_NEG = re.compile(
 )
 
 
-def _upfront_fee_match(text: str) -> Optional[re.Match[str]]:
-    for match in _FEE_RE.finditer(text):
-        if _is_negated_before(text, match.start()):
-            continue
-        if _FEE_AFTER_NEG.match(text[match.end(): match.end() + 40]):
-            continue
-        return match
-    return None
+def _upfront_fee_match(c: _Ctx) -> "Optional[re.Match[str]]":
+    return _first_unnegated(_FEE_RE, c.text, after_neg=_FEE_AFTER_NEG)
 
 
 def _upfront_fee(c: _Ctx) -> bool:
-    return _upfront_fee_match(c.text) is not None
+    return _upfront_fee_match(c) is not None
+
+
+def _snippet(text: str, m: "re.Match[str]", pad: int = 40, cap: int = 120) -> str:
+    """The match with a little context either side, whitespace collapsed, capped."""
+    return re.sub(r"\s+", " ", text[max(0, m.start() - pad): m.end() + pad]).strip()[:cap]
 
 
 def _upfront_fee_evidence(c: _Ctx) -> str:
-    text = c.raw
-    match = _upfront_fee_match(text.lower())
-    if match is None:
-        text = c.text
-        match = _upfront_fee_match(text)
-    if match is None:
-        return ""
-    snippet = text[max(0, match.start() - 40):match.end() + 40]
-    return re.sub(r"\s+", " ", snippet).strip()[:120].rstrip()
+    m = _upfront_fee_match(c)
+    return _snippet(c.text, m) if m else ""
 
 
 # --------------------------------------------------------------------------
@@ -478,6 +517,9 @@ _RULES: Tuple[Tuple[str, str, Callable[[_Ctx], bool]], ...] = (
 
 IMPLEMENTED_CODES = frozenset(code for code, _, _ in _RULES)
 
+# Rules that also report the phrase that fired (display only, never scored).
+_EVIDENCE: "dict[str, Callable[[_Ctx], str]]" = {"UPFRONT_FEE": _upfront_fee_evidence}
+
 
 class RulesSignal:
     """Rule-based risk signal. Implements the Signal protocol."""
@@ -491,15 +533,10 @@ class RulesSignal:
         for code, message, matcher in _RULES:
             if matcher(ctx):
                 points = float(cfg.RULE_POINTS[code])
-                evidence = _upfront_fee_evidence(ctx) if code == "UPFRONT_FEE" else ""
+                evidence_fn = _EVIDENCE.get(code)
+                evidence = evidence_fn(ctx) if evidence_fn else ""
                 reasons.append(
-                    Reason(
-                        signal=SIGNAL_NAME,
-                        code=code,
-                        message=message,
-                        points=points,
-                        evidence=evidence,
-                    )
+                    Reason(signal=SIGNAL_NAME, code=code, message=message, points=points, evidence=evidence)
                 )
                 total += points
         return SignalResult(score=min(100.0, total), reasons=tuple(reasons))
