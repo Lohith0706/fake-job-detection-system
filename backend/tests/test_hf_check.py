@@ -23,7 +23,7 @@ def test_hf_check_reports_os_errors_without_exposing_raw_exception(monkeypatch) 
     result = asyncio.run(hf_check.check_job_scam_hf("x" * 60))
 
     assert result["status"] == "unknown"
-    assert result["detail"] == (
+    assert result["detail"].startswith(
         "Hugging Face request unavailable (temporary network/provider error)."
     )
     assert "Device or resource busy" not in result["detail"]

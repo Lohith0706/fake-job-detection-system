@@ -139,8 +139,30 @@ _FEE_AFTER_NEG = re.compile(
 )
 
 
+def _upfront_fee_match(text: str) -> Optional[re.Match[str]]:
+    for match in _FEE_RE.finditer(text):
+        if _is_negated_before(text, match.start()):
+            continue
+        if _FEE_AFTER_NEG.match(text[match.end(): match.end() + 40]):
+            continue
+        return match
+    return None
+
+
 def _upfront_fee(c: _Ctx) -> bool:
-    return _has_unnegated(_FEE_RE, c.text, after_neg=_FEE_AFTER_NEG)
+    return _upfront_fee_match(c.text) is not None
+
+
+def _upfront_fee_evidence(c: _Ctx) -> str:
+    text = c.raw
+    match = _upfront_fee_match(text.lower())
+    if match is None:
+        text = c.text
+        match = _upfront_fee_match(text)
+    if match is None:
+        return ""
+    snippet = text[max(0, match.start() - 40):match.end() + 40]
+    return re.sub(r"\s+", " ", snippet).strip()[:120].rstrip()
 
 
 # --------------------------------------------------------------------------
@@ -469,6 +491,15 @@ class RulesSignal:
         for code, message, matcher in _RULES:
             if matcher(ctx):
                 points = float(cfg.RULE_POINTS[code])
-                reasons.append(Reason(signal=SIGNAL_NAME, code=code, message=message, points=points))
+                evidence = _upfront_fee_evidence(ctx) if code == "UPFRONT_FEE" else ""
+                reasons.append(
+                    Reason(
+                        signal=SIGNAL_NAME,
+                        code=code,
+                        message=message,
+                        points=points,
+                        evidence=evidence,
+                    )
+                )
                 total += points
         return SignalResult(score=min(100.0, total), reasons=tuple(reasons))

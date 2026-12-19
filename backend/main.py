@@ -95,40 +95,101 @@ async def analyze_job(job: JobInput):
     from checks.vt_check import check_url_safety
     from checks.hf_check import check_job_scam_hf
     from checks.dns_check import check_email_mx
+    from jobguard.models import JobPosting
+    from jobguard.signals.ml_text import MLTextSignal
+    from analyzer import _unavailable_result
 
     job_text = job.job_text or ""
     contacts = extract_contact_details(job_text)
-    ai_result = await analyze_job_posting(job_text, job.job_url or "")
-
     target_url = (
         (job.company_website or "").strip()
         or (contacts.urls[0] if contacts.urls else "")
         or (job.job_url or "").strip()
     )
-
-    extracted_company = (
-        (job.company_name or "").strip()
-        or ai_result.company_name
-        or "UNKNOWN_ENTITY"
+    posting = JobPosting(
+        title="",
+        description=job_text,
+        company_name=(job.company_name or "").strip() or None,
+        company_website=target_url or None,
+        contact_email=(
+            (job.contact_email or "").strip()
+            or (contacts.emails[0] if contacts.emails else None)
+        ),
+        location=(job.location or "").strip() or None,
+        source_url=(job.job_url or "").strip() or None,
     )
-    extracted_email = (
+    ml_result = MLTextSignal().analyze(posting)
+    local_ml = (
+        {
+            "probability": ml_result.score,
+            "top_terms": [
+                reason.message
+                for reason in ml_result.reasons
+                if reason.signal == "ml"
+            ],
+        }
+        if ml_result.score is not None
+        else None
+    )
+    async def analyze_with_timeout():
+        try:
+            return await asyncio.wait_for(
+                analyze_job_posting(job_text, job.job_url or ""),
+                timeout=5,
+            )
+        except Exception:
+            return _unavailable_result("Error connecting")
+
+    ai_task = asyncio.create_task(analyze_with_timeout())
+
+    location_text = (job.location or "").strip() or job_text
+    input_company = (job.company_name or "").strip()
+    input_email = (
         (job.contact_email or "").strip()
         or (contacts.emails[0] if contacts.emails else "")
-        or ai_result.contact_email
-        or ""
     )
-    location_text = (job.location or "").strip() or job_text
-    
-    results = await asyncio.gather(
-        check_domain_age(target_url),
-        check_pincode(location_text),
-        check_mca(extracted_company),
-        check_url_safety(target_url),
-        check_job_scam_hf(job_text),
-        check_email_mx(extracted_email)
-    )
-    
+
+    async def check_with_timeout(name, check):
+        try:
+            return await asyncio.wait_for(check, timeout=5.9)
+        except asyncio.TimeoutError:
+            return {"name": name, "status": "unknown", "detail": "Timed out"}
+
+    async def check_mca_after_analysis():
+        ai_result = await ai_task
+        company = input_company or ai_result.company_name or "UNKNOWN_ENTITY"
+        return await check_mca(company)
+
+    async def check_email_after_analysis():
+        ai_result = await ai_task
+        email = input_email or ai_result.contact_email or ""
+        return await check_email_mx(email)
+
+    check_specs = [
+        ("Domain Age Check", check_domain_age(target_url)),
+        ("Pincode Check", check_pincode(location_text)),
+        ("MCA Check", check_mca_after_analysis()),
+        ("URL Threat Scan", check_url_safety(target_url)),
+        ("Ensemble AI Classifier", check_job_scam_hf(job_text, local_ml)),
+        ("Email MX Check", check_email_after_analysis()),
+    ]
+    try:
+        results = await asyncio.wait_for(
+            asyncio.gather(
+                *(check_with_timeout(name, check) for name, check in check_specs)
+            ),
+            timeout=6,
+        )
+    except asyncio.TimeoutError:
+        results = [
+            {"name": name, "status": "unknown", "detail": "Timed out"}
+            for name, _ in check_specs
+        ]
+
+    ai_result = await ai_task
     domain_res, pincode_res, mca_res, vt_res, hf_res, dns_res = results
+    extracted_company = input_company or ai_result.company_name or "UNKNOWN_ENTITY"
+    extracted_email = input_email or ai_result.contact_email or ""
 
     real_checks = [
         Check(
@@ -138,7 +199,11 @@ async def analyze_job(job: JobInput):
                 if not ai_result.available
                 else "fail" if ai_result.fraud_score > 60 else "pass"
             ),
-            detail=ai_result.summary,
+            detail=(
+                "AI extraction unavailable (timeout or error)."
+                if not ai_result.available
+                else ai_result.summary
+            ),
         ),
         Check(**hf_res),
         Check(**vt_res),
@@ -234,6 +299,7 @@ async def assess_posting(input_data: AssessInput):
                 "code": reason.code,
                 "message": reason.message,
                 "points": reason.points,
+                "evidence": reason.evidence,
             }
             for reason in assessment.reasons
         ],

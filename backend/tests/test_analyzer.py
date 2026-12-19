@@ -28,7 +28,8 @@ def test_primary_analysis_uses_configured_model_and_hides_provider_error(
         status_code = 404
 
     class FailingGroq:
-        def __init__(self, api_key: str) -> None:
+        def __init__(self, api_key: str, **kwargs) -> None:
+            received["client_kwargs"] = kwargs
             self.chat = SimpleNamespace(
                 completions=SimpleNamespace(create=self.fail)
             )
@@ -42,6 +43,8 @@ def test_primary_analysis_uses_configured_model_and_hides_provider_error(
     result = asyncio.run(analyzer.analyze_job_posting("sample posting", ""))
 
     assert received["model"] == "test-model-id"
+    assert received["client_kwargs"]["timeout"] == 4.0
+    assert received["client_kwargs"]["max_retries"] == 0
     assert result.available is False
     assert result.summary == "Unavailable: configured model is unavailable"
     assert "private provider details" not in result.summary

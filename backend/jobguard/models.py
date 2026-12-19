@@ -68,6 +68,7 @@ class Reason:
     code: str
     message: str
     points: float = 0.0
+    evidence: str = ""
 
 
 @dataclass(frozen=True)

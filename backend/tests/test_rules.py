@@ -63,6 +63,18 @@ def test_reason_fields_and_points_come_from_config():
     assert len({r.code for r in res.reasons}) == len(res.reasons)
 
 
+def test_upfront_fee_evidence_is_limited_to_that_rule():
+    res = SIGNAL.analyze(
+        desc_posting("Pay a registration fee of Rs 500. Contact us on Telegram.")
+    )
+    fee = next(r for r in res.reasons if r.code == "UPFRONT_FEE")
+    other = next(r for r in res.reasons if r.code == "OFF_PLATFORM_CHAT")
+
+    assert fee.evidence
+    assert "registration fee" in fee.evidence.lower()
+    assert other.evidence == ""
+
+
 def test_matching_is_case_insensitive():
     assert "UPFRONT_FEE" in codes(desc_posting("PAY A REGISTRATION FEE TODAY"))
 

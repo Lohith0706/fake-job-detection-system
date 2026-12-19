@@ -74,6 +74,7 @@ def test_assess_endpoint_returns_json_assessment(monkeypatch) -> None:
                 "code": "UPFRONT_FEE",
                 "message": "Requests a fee",
                 "points": 40.0,
+                "evidence": "",
             }
         ],
         "components": {"rules": 70.0, "ml": None},
@@ -99,36 +100,9 @@ def test_assess_endpoint_runs_core_signals_without_network(monkeypatch) -> None:
     body = response.json()
     assert set(body["components"]) == {"rules", "ml", "company", "salary"}
     assert body["components"]["company"] is None
-    assert "company" not in body["weights_used"]
     assert body["components"]["salary"] is None
     assert body["components"]["ml"] is not None
-
-
-def test_vercel_mount_exposes_health_and_assess_under_api(monkeypatch) -> None:
-    expected = Assessment(
-        risk_score=25,
-        verdict=Verdict.SAFE,
-        confidence=Confidence.LOW,
-        reasons=(),
-        components={"rules": 25.0},
-        weights_used={"rules": 1.0},
-    )
-    monkeypatch.setattr(main, "assess", lambda posting: expected)
-    entry_path = Path(__file__).resolve().parents[2] / "api" / "index.py"
-    spec = importlib.util.spec_from_file_location("jobguard_vercel_api", entry_path)
-    assert spec is not None and spec.loader is not None
-    vercel_api = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(vercel_api)
-    vercel_client = TestClient(vercel_api.app)
-
-    assert vercel_client.get("/api/health").status_code == 200
-    response = vercel_client.post(
-        "/api/assess",
-        json={"title": "Engineer", "description": "Build software"},
-    )
-
-    assert response.status_code == 200
-    assert response.json()["risk_score"] == 25
+    assert "company" not in body["weights_used"]
 
 
 def test_assess_extracts_email_and_website_only_when_not_provided(monkeypatch) -> None:

@@ -1,7 +1,8 @@
 import React, { useState, useRef } from 'react';
-import { Shield, AlertTriangle, XOctagon, CheckCircle2, XCircle, Loader2, Link as LinkIcon, FileText, ChevronRight, ClipboardCheck, Search } from 'lucide-react';
+import { Shield, AlertTriangle, XCircle, Loader2, ChevronRight, ClipboardCheck } from 'lucide-react';
 import { motion } from 'motion/react';
 import { API_BASE_URL } from '../config';
+import ResultReport, { type ResultReportData } from './ResultReport';
 
 export interface Check {
   name: string;
@@ -10,17 +11,18 @@ export interface Check {
 }
 
 export interface AssessmentReason {
-  signal: string;
-  code: string;
-  message: string;
-  points: number;
+  signal?: string;
+  code?: string;
+  message?: string;
+  points?: number;
 }
 
 export interface AssessmentResponse {
   risk_score: number;
   verdict: 'SAFE' | 'SUSPICIOUS' | 'LIKELY_SCAM';
-  confidence: 'LOW' | 'MEDIUM' | 'HIGH';
-  reasons: AssessmentReason[];
+  confidence?: 'LOW' | 'MEDIUM' | 'HIGH';
+  available_signals?: string[];
+  reasons?: AssessmentReason[];
   components: Record<string, number | null>;
   weights_used: Record<string, number>;
 }
@@ -38,6 +40,7 @@ export interface LegacyAnalysisResult {
   location?: string;
   contact_email?: string;
   company_website?: string;
+  website?: string;
 }
 
 export default function JobAnalyzer({
@@ -110,6 +113,7 @@ export default function JobAnalyzer({
       }
 
       const assessed = (await assessResponse.json()) as AssessmentResponse;
+      caseIdRef.current = `CASE-${Math.floor(1000 + Math.random() * 9000)}-IDENTIFIED`;
       setAssessment(assessed);
       emitLog('success', 'JOB ASSESSMENT COMPLETED.');
 
@@ -176,6 +180,7 @@ export default function JobAnalyzer({
       if (!res.ok) throw new Error('Reanalysis failed');
       const data = await res.json();
       
+      caseIdRef.current = `CASE-${Math.floor(1000 + Math.random() * 9000)}-IDENTIFIED`;
       setLegacyResult(data as LegacyAnalysisResult);
       setIsFinalVerdict(true);
       emitLog('success', 'INVESTIGATION_CLOSED: FINAL_VERDICT_ESTABLISHED.');
@@ -227,16 +232,6 @@ export default function JobAnalyzer({
     }
 
     return items;
-  };
-
-  const getVerdictColor = (verdict: string) => {
-    switch (verdict) {
-      case 'SAFE': return 'text-[#22c55e] border-[#22c55e]';
-      case 'SUSPICIOUS': return 'text-[#f59e0b] border-[#f59e0b]';
-      case 'LIKELY_SCAM':
-      case 'HIGH RISK': return 'text-[#ef4444] border-[#ef4444]';
-      default: return 'text-[#737373] border-[#2a2a2a]';
-    }
   };
 
   if (!assessment) {
@@ -424,137 +419,27 @@ export default function JobAnalyzer({
     );
   }
 
-  const caseId = isFinalVerdict ? "CASE UPDATED - FINAL VERDICT" : caseIdRef.current;
+  const caseId = caseIdRef.current;
   const timestamp = new Date().toISOString().replace('T', ' ').substring(0, 19) + ' UTC';
-  const availableSignals = Object.entries(assessment.components)
-    .filter(([, score]) => score !== null)
-    .map(([signal]) => signal);
+  const reportResult: ResultReportData = {
+    ...assessment,
+    ...legacyResult,
+    verdict: assessment.verdict,
+    available_signals: assessment.available_signals ?? Object.entries(assessment.components)
+      .filter(([, score]) => score !== null)
+      .map(([signal]) => signal),
+  };
 
   return (
     <div className="w-full max-w-6xl mx-auto animate-in fade-in duration-500 pb-20">
-      {/* Header Section */}
-      <div className="flex flex-col md:flex-row md:items-start justify-between mb-8">
-        <div className="break-all">
-          <h1 className="text-xl sm:text-3xl md:text-5xl font-mono font-bold text-white mb-2 tracking-tight uppercase">
-            {caseId}
-          </h1>
-          <div className="flex items-center gap-2 text-[#737373] font-mono text-xs mb-3">
-            <Loader2 className="w-3 h-3" />
-            <span>{timestamp}</span>
-            {isFinalVerdict && <span className="text-[#22c55e] ml-2 font-bold">[ DATA_VERIFIED ]</span>}
-          </div>
-        </div>
-
-        <div className="mt-6 md:mt-0 flex items-start gap-8 text-right">
-          <div>
-            <div className="text-[#737373] font-mono text-xs tracking-widest uppercase mb-2">RISK SCORE</div>
-            <div className="flex items-baseline justify-end gap-1 font-mono">
-              <span className={`text-5xl font-bold leading-none ${
-                assessment.verdict === 'SAFE'
-                  ? 'text-[#22c55e]'
-                  : assessment.verdict === 'SUSPICIOUS'
-                    ? 'text-[#f59e0b]'
-                    : 'text-[#ef4444]'
-              }`}>{assessment.risk_score}</span>
-              <span className="text-[#737373] text-lg">/100</span>
-            </div>
-          </div>
-          <div>
-            <div className="text-[#737373] font-mono text-xs tracking-widest uppercase mb-2 text-center">VERDICT</div>
-            <div className={`inline-flex items-center justify-center px-4 py-2 border-2 ${getVerdictColor(assessment.verdict)}`}>
-              <span className="text-lg font-mono font-bold tracking-widest uppercase">{assessment.verdict}</span>
-            </div>
-            <div className="text-[#737373] font-mono text-[10px] tracking-widest uppercase mt-2">
-              Confidence: {assessment.confidence}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="mb-8 bg-[#111111] border border-[#2a2a2a] rounded-sm p-5">
-        <div className="text-[#3b82f6] font-mono text-xs tracking-widest uppercase mb-3">
-          Available Signals
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {availableSignals.length > 0 ? availableSignals.map((signal) => (
-            <span key={signal} className="px-3 py-1 border border-[#22c55e]/30 text-[#22c55e] font-mono text-[10px] uppercase tracking-wider">
-              {signal}
-            </span>
-          )) : (
-            <span className="text-[#737373] font-mono text-xs">No signals were available.</span>
-          )}
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-        {/* Left Column: CASE_FILE */}
-        <div className="bg-[#1a1a1a] border border-[#2a2a2a] rounded-sm p-6">
-          <div className="text-[#737373] font-mono text-sm mb-6">&gt;_ CASE_FILE_RECORDS</div>
-          <div className="space-y-4">
-            {[
-              { icon: Shield, label: 'Company', val: legacyResult?.company_name },
-              { icon: FileText, label: 'Role', val: legacyResult?.job_title },
-              { icon: AlertTriangle, label: 'Pay', val: legacyResult?.salary },
-              { icon: XOctagon, label: 'Geo', val: legacyResult?.location },
-              { icon: CheckCircle2, label: 'Mail', val: legacyResult?.contact_email },
-              { icon: LinkIcon, label: 'Website', val: legacyResult?.company_website }
-            ].map((item, idx) => (
-              <div key={idx} className="flex items-center justify-between py-3 border-b border-[#2a2a2a]/50">
-                <div className="flex items-center gap-2 text-[#737373] font-mono text-xs">
-                  <item.icon className="w-3 h-3" /> {item.label}
-                </div>
-                <span className="font-mono text-xs text-[#f5f5f5] uppercase">{item.val || 'NULL'}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Assessment reasons */}
-        <div className="bg-[#111111] border border-[#2a2a2a] rounded-sm p-6 overflow-hidden">
-          <div className="text-[#f59e0b] font-mono text-sm mb-6 flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4" /> ⚠ ASSESSMENT_REASONS
-          </div>
-          <div className="space-y-3">
-            {assessment.reasons.length > 0 ? assessment.reasons.map((reason, i) => (
-              <div key={`${reason.signal}-${reason.code}-${i}`} className="flex items-start justify-between gap-4 bg-[#ef4444]/5 p-3 border border-[#ef4444]/10">
-                <div>
-                  <div className="text-[#ef4444] font-mono text-[10px] font-bold uppercase tracking-wider">
-                    {reason.signal} · {reason.code}
-                  </div>
-                  <p className="text-[#737373] font-mono text-xs leading-loose">{reason.message}</p>
-                </div>
-                <span className="text-[#ef4444] font-mono text-xs whitespace-nowrap">{reason.points} pts</span>
-              </div>
-            )) : (
-              <p className="text-[#737373] font-mono text-xs">No risk reasons were reported.</p>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Pipeline View */}
-      <div className="w-full mt-8 bg-[#1a1a1a] border border-[#2a2a2a] rounded-sm p-6">
-        <div className="text-[#3b82f6] font-mono text-sm mb-6 flex items-center gap-2">
-          <Search className="w-4 h-4" /> &gt;_ SENSOR_PIPELINE_(LIVE)
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-          {legacyChecksLoading && (
-            <p className="text-[#737373] font-mono text-xs">Running existing display-only checks...</p>
-          )}
-          {legacyCheckError && (
-            <p className="text-[#f59e0b] font-mono text-xs">{legacyCheckError}</p>
-          )}
-          {(legacyResult?.checks || []).map((check, i) => (
-            <div key={i} className={`p-4 border border-[#2a2a2a] bg-[#0a0a0a] ${check.status === 'fail' ? 'border-[#ef4444]/20' : ''}`}>
-              <div className="flex justify-between items-center mb-2">
-                <span className="text-[10px] font-mono text-[#737373] uppercase">{check.name}</span>
-                <span className={`text-[9px] font-mono font-bold uppercase ${check.status === 'pass' ? 'text-[#22c55e]' : check.status === 'fail' ? 'text-[#ef4444]' : 'text-[#737373]'}`}>[{check.status}]</span>
-              </div>
-              <p className="text-[11px] font-mono text-[#737373] whitespace-pre-line leading-relaxed">{check.detail}</p>
-            </div>
-          ))}
-        </div>
-      </div>
+      <ResultReport
+        result={reportResult}
+        caseId={caseId}
+        timestamp={timestamp}
+        isFinalVerdict={isFinalVerdict}
+        checksLoading={legacyChecksLoading}
+        checkError={legacyCheckError}
+      />
 
       {/* NEW: Verification Request System */}
       {assessment.verdict === 'SUSPICIOUS' && !isFinalVerdict && (

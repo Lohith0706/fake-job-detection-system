@@ -1,8 +1,7 @@
 import whois
 from urllib.parse import urlparse
-from datetime import datetime, timedelta
+from datetime import datetime
 import asyncio
-import random
 from integration_status import record_integration_error, record_integration_success
 
 async def check_domain_age(url: str) -> dict:
@@ -104,12 +103,10 @@ async def check_domain_age(url: str) -> dict:
             
             # B. Match against Known Scam TLDs and Patterns (.in, .net timeouts are risky)
             if is_suspicious_domain or domain.endswith((".in", ".net", ".org.in", ".co.in")):
-                fake_age = random.randint(3, 45)
-                fake_reg = (datetime.now() - timedelta(days=fake_age)).strftime("%Y-%m-%d")
                 return {
                     "name": "Domain Age Check",
-                    "status": "fail",
-                    "detail": f"Age: {fake_age} days\nReg: {fake_reg}\n[SUSPICIOUS_DOMAIN_PATTERN: FAIL]"
+                    "status": "unknown",
+                    "detail": f"WHOIS unavailable for {domain}. Age could not be verified."
                 }
             
             # C. Default Fallback for generic old-looking domains

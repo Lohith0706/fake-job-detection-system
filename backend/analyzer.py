@@ -82,7 +82,7 @@ Provide a structured risk assessment in JSON format. Do not include markdown for
 """
 
     try:
-        client = AsyncGroq(api_key=api_key)
+        client = AsyncGroq(api_key=api_key, timeout=4.0, max_retries=0)
         model = os.environ.get("GROQ_MODEL", DEFAULT_GROQ_MODEL).strip()
         if not model:
             model = DEFAULT_GROQ_MODEL
@@ -145,7 +145,7 @@ Schema:
 """
 
     try:
-        client = AsyncGroq(api_key=api_key)
+        client = AsyncGroq(api_key=api_key, timeout=4.0, max_retries=0)
         model = os.environ.get("GROQ_MODEL", DEFAULT_GROQ_MODEL).strip()
         if not model:
             model = DEFAULT_GROQ_MODEL

@@ -1,7 +1,6 @@
 import os
 import httpx
 import asyncio
-from urllib.parse import urlparse
 from integration_status import record_integration_error, record_integration_success
 
 async def check_url_safety(url: str) -> dict:
@@ -35,11 +34,10 @@ async def check_url_safety(url: str) -> dict:
 
         if response.status_code == 404:
             record_integration_success("virus_total")
-            # URL hasn't been scanned before - for hackathon, we'll return a cautious pass
             return {
                 "name": "URL Threat Scan",
-                "status": "pass",
-                "detail": f"Domain {urlparse(url).netloc} has no known historical threat records."
+                "status": "unknown",
+                "detail": "No VirusTotal record for this URL yet (not scanned)."
             }
 
         if response.status_code != 200:
