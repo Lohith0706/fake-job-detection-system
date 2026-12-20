@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field
 from typing import Optional, List, Dict
 from analyzer import analyze_job_posting, reanalyze_with_evidence
 from extraction.contact_details import extract_contact_details
+from extraction.job_fields import extract_job_fields
 from integration_status import record_integration_error, record_integration_success
 from jobguard.assess import assess
 from jobguard.combiner import verdict_for
@@ -104,21 +105,26 @@ async def analyze_job(job: JobInput):
 
     job_text = job.job_text or ""
     contacts = extract_contact_details(job_text)
+    parsed_fields = extract_job_fields(job_text)
+    input_company = (job.company_name or parsed_fields.get("company_name") or "").strip()
+    input_location = (job.location or parsed_fields.get("location") or "").strip()
+    input_title = (parsed_fields.get("title") or "").strip()
+    input_salary = (parsed_fields.get("salary") or "").strip()
     target_url = (
         (job.company_website or "").strip()
         or (contacts.urls[0] if contacts.urls else "")
         or (job.job_url or "").strip()
     )
     posting = JobPosting(
-        title="",
+        title=input_title,
         description=job_text,
-        company_name=(job.company_name or "").strip() or None,
+        company_name=input_company or None,
         company_website=target_url or None,
         contact_email=(
             (job.contact_email or "").strip()
             or (contacts.emails[0] if contacts.emails else None)
         ),
-        location=(job.location or "").strip() or None,
+        location=input_location or None,
         source_url=(job.job_url or "").strip() or None,
     )
     ml_result = MLTextSignal().analyze(posting)
@@ -145,8 +151,7 @@ async def analyze_job(job: JobInput):
 
     ai_task = asyncio.create_task(analyze_with_timeout())
 
-    location_text = (job.location or "").strip() or job_text
-    input_company = (job.company_name or "").strip()
+    location_text = input_location or job_text
     input_email = (
         (job.contact_email or "").strip()
         or (contacts.emails[0] if contacts.emails else "")
@@ -220,9 +225,9 @@ async def analyze_job(job: JobInput):
         verdict=ai_result.verdict,
         fraud_score=ai_result.fraud_score,
         company_name=extracted_company if extracted_company != "UNKNOWN_ENTITY" else "Unknown",
-        job_title=ai_result.job_title or "Not Specified",
-        salary=ai_result.salary or "N/A",
-        location=(job.location or "").strip() or ai_result.location or "N/A",
+        job_title=ai_result.job_title or input_title or "Not Specified",
+        salary=ai_result.salary or input_salary or "N/A",
+        location=input_location or ai_result.location or "N/A",
         contact_email=extracted_email or "HIDDEN",
         company_website=(
             (job.company_website or "").strip()
@@ -307,6 +312,10 @@ async def assess_posting(input_data: AssessInput):
     from starlette.concurrency import run_in_threadpool
 
     posting_data = input_data.model_dump()
+    parsed_fields = extract_job_fields(input_data.description)
+    for field in ("title", "company_name", "location"):
+        if not (posting_data.get(field) or "").strip() and parsed_fields.get(field):
+            posting_data[field] = parsed_fields[field]
     contacts = extract_contact_details(input_data.description)
     if not (posting_data["company_website"] or "").strip() and contacts.urls:
         posting_data["company_website"] = contacts.urls[0]

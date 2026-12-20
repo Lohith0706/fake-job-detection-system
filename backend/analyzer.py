@@ -1,6 +1,7 @@
 import os
 import json
 import logging
+import re
 from groq import AsyncGroq
 from pydantic import BaseModel
 from dotenv import load_dotenv
@@ -12,6 +13,31 @@ from integration_status import (
 load_dotenv(override=True)
 
 DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b"
+
+_MISSING_COMPENSATION_OR_CONTACT = re.compile(
+    r"\b(?:salary|pay|compensation|recruiter\s+(?:email|contact)|contact\s+(?:email|details?)|email\s+address)\b"
+    r".{0,80}\b(?:not\s+(?:listed|disclosed|provided|specified|available)|undisclosed|missing|unavailable)\b"
+    r"|\b(?:no|missing|without|absence\s+of|undisclosed)\b.{0,80}"
+    r"\b(?:salary|pay|compensation|recruiter\s+(?:email|contact)|contact\s+(?:email|details?)|email\s+address)\b",
+    re.IGNORECASE,
+)
+_CONCRETE_SCAM_EVIDENCE = re.compile(
+    r"\b(?:fee|deposit|scam|fraud|identity|aadhaar|aadhar|pan\s+card|bank\s+(?:details|account|passbook)|"
+    r"otp|whatsapp|telegram|shortened\s+link|mismatch|impersonat|fake\s+domain|unregistered|unverified)\b",
+    re.IGNORECASE,
+)
+
+
+def _filter_absence_only_flags(flags: list[str]) -> list[str]:
+    """Missing salary/contact details alone are not evidence of a scam."""
+    return [
+        flag
+        for flag in flags
+        if not (
+            _MISSING_COMPENSATION_OR_CONTACT.search(flag)
+            and not _CONCRETE_SCAM_EVIDENCE.search(flag)
+        )
+    ]
 
 class AIAnalysisResult(BaseModel):
     verdict: str
@@ -62,6 +88,10 @@ async def analyze_job_posting(job_text: str, job_url: str) -> AIAnalysisResult:
     prompt = f"""You are an expert fraud investigator specializing in employment scams.
 Analyze the following job posting for potential fraud patterns.
 
+Treat a salary range or recruiter email that is not listed as neutral missing information.
+Do not report either absence as a red flag and do not increase the fraud score for it alone.
+Only report red flags supported by concrete suspicious evidence in the posting.
+
 Job URL: {job_url}
 Job Description:
 {job_text}
@@ -101,6 +131,7 @@ Provide a structured risk assessment in JSON format. Do not include markdown for
         # Strip potential markdown formatting that Llama sometimes adds
         content = content.replace("```json", "").replace("```", "").strip()
         data = json.loads(content)
+        data["red_flags"] = _filter_absence_only_flags(data.get("red_flags", []))
         result = AIAnalysisResult(**data)
         record_integration_success("groq")
         return result
@@ -124,6 +155,7 @@ async def reanalyze_with_evidence(job_text: str, job_url: str, evidence: dict) -
     
     prompt = f"""You are the JobGuard Intelligence Core. You have been provided with additional forensic evidence to complete an investigation.
 A previous analysis on the job below was INCONCLUSIVE (SUSPICIOUS). You must now provide a FINAL VERDICT: SAFE or HIGH RISK.
+An undisclosed salary or missing recruiter email alone is neutral and must not be treated as scam evidence.
 
 Job URL: {job_url}
 Job Description: {job_text}
@@ -163,6 +195,7 @@ Schema:
         content = response.choices[0].message.content
         content = content.replace("```json", "").replace("```", "").strip()
         data = json.loads(content)
+        data["red_flags"] = _filter_absence_only_flags(data.get("red_flags", []))
         # Re-map fields so they fit the AIAnalysisResult (may need defaults)
         result = AIAnalysisResult(
             **data,

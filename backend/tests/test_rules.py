@@ -359,6 +359,15 @@ def test_long_description_with_duties_is_not_vague():
     assert "VAGUE_DUTIES" not in codes(posting())
 
 
+def test_concrete_work_summary_without_duty_heading_is_not_vague():
+    description = (
+        "Work includes system design, software development, deployment, migration, "
+        "automation, reliability work, troubleshooting, cross-team collaboration, "
+        "and supporting operational improvements for customers."
+    )
+    assert "VAGUE_DUTIES" not in codes(posting(description=description))
+
+
 # ---- SENSITIVE_DATA_REQUEST ----------------------------------------------------------------------
 
 @pytest.mark.parametrize(

@@ -382,15 +382,26 @@ def _no_experience_high_pay(c: _Ctx) -> bool:
 _DUTY_CUES = re.compile(
     r"\b(?:responsibilit(?:y|ies)|duties|duty|you\s+will|will\s+be\s+(?:responsible|required)"
     r"|your\s+(?:job|role|task)|role\s+(?:involves|includes)|job\s+(?:description|role)"
-    r"|key\s+tasks?|day[\s-]to[\s-]day|what\s+you(?:'ll|\s+will)\s+do)\b"
+    r"|key\s+tasks?|day[\s-]to[\s-]day|what\s+you(?:'ll|\s+will)\s+do"
+    r"|work\s+includes?|activities\s+include|focus(?:es)?\s+on)\b"
+)
+_DUTY_ACTION = re.compile(
+    r"\b(?:build|create|design|develop|deliver|implement|maintain|improve|automate|test|"
+    r"review|analyze|analyse|support|operate|manage|troubleshoot|debug|coordinate|collaborate|"
+    r"lead|own|prepare|reconcile|monitor|deploy|migrate|investigate|write|integrate)\w*\b",
+    re.IGNORECASE,
 )
 
 
 def _vague_duties(c: _Ctx) -> bool:
     desc = _norm(c.posting.description)
-    if len(re.findall(r"\w+", desc)) < cfg.VAGUE_MIN_WORDS:
-        return True
-    return not _DUTY_CUES.search(desc)
+    words = re.findall(r"\w+", desc)
+    actions = {word.casefold() for word in _DUTY_ACTION.findall(desc)}
+    if len(words) >= 15 and _DUTY_CUES.search(desc) and len(actions) >= 2:
+        return False
+    if len(words) >= cfg.VAGUE_MIN_WORDS and len(actions) >= 3:
+        return False
+    return True
 
 
 # --------------------------------------------------------------------------

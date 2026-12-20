@@ -138,6 +138,37 @@ def test_assess_extracts_email_and_website_only_when_not_provided(monkeypatch) -
     assert received["posting"].company_website == "https://example.org/careers"
 
 
+def test_assess_extracts_labeled_job_fields_from_single_text_box(monkeypatch) -> None:
+    expected = Assessment(
+        risk_score=10,
+        verdict=Verdict.SAFE,
+        confidence=Confidence.HIGH,
+        reasons=(),
+        components={},
+        weights_used={},
+    )
+    received = {}
+    monkeypatch.setattr(main, "assess", lambda posting: (received.setdefault("posting", posting), expected)[1])
+
+    response = client.post(
+        "/assess",
+        json={
+            "title": "",
+            "description": (
+                "COMPANY: Example Systems Pvt Ltd\n"
+                "JOB TITLE: Financial Analyst\n"
+                "LOCATION: Pune, Maharashtra 411001\n"
+                "SALARY: INR 12-16 LPA"
+            ),
+        },
+    )
+
+    assert response.status_code == 200
+    assert received["posting"].company_name == "Example Systems Pvt Ltd"
+    assert received["posting"].title == "Financial Analyst"
+    assert received["posting"].location == "Pune, Maharashtra 411001"
+
+
 def test_vercel_mount_exposes_health_and_assess_under_api(monkeypatch) -> None:
     expected = Assessment(
         risk_score=25,

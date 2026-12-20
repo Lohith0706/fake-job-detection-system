@@ -74,3 +74,13 @@ def test_evidence_reanalysis_does_not_fall_back_to_primary(monkeypatch) -> None:
 
     assert result.available is False
     assert result.summary == "Unavailable: provider request failed"
+
+
+def test_absence_of_salary_or_recruiter_email_is_not_a_red_flag() -> None:
+    flags = [
+        "Salary not disclosed",
+        "No recruiter email listed",
+        "Requests Aadhaar and bank details before interview",
+    ]
+
+    assert analyzer._filter_absence_only_flags(flags) == [flags[2]]
