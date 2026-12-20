@@ -1,5 +1,6 @@
 node_modules/
 venv/
+backend/venv311/
 __pycache__/
 build/
 dist/
@@ -16,3 +17,4 @@ bundle_context.py
 make_sample.py
 Untitled-1.py
 .env
+.vercel

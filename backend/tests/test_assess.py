@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 from jobguard import config
 import jobguard.assess as assess_module
 from jobguard.models import JobPosting, Reason, SignalResult, Verdict
@@ -48,7 +50,7 @@ def test_assess_runs_each_signal_and_combines_results(monkeypatch) -> None:
         "company": 20.0,
         "salary": 40.0,
     }
-    assert sum(result.weights_used.values()) == 1.0
+    assert sum(result.weights_used.values()) == pytest.approx(1.0)
 
 
 def test_assess_includes_llm_signal_only_when_enabled(monkeypatch) -> None:

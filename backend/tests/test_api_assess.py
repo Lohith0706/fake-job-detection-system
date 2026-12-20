@@ -30,6 +30,7 @@ def test_health_endpoint_remains_available(monkeypatch) -> None:
         "integrations": {
             "groq": {"status": "configured"},
             "hugging_face": {"status": "not_configured"},
+            "local_ml": {"status": "configured"},
             "virus_total": {"status": "not_configured"},
             "whois": {"status": "configured"},
             "search": {"status": "configured"},

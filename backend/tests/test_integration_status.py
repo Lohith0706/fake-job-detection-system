@@ -17,6 +17,7 @@ def test_integration_status_uses_configuration_without_exposing_values(
     assert states == {
         "groq": {"status": "configured"},
         "hugging_face": {"status": "not_configured"},
+        "local_ml": {"status": "configured"},
         "virus_total": {"status": "configured"},
         "whois": {"status": "configured"},
         "search": {"status": "configured"},

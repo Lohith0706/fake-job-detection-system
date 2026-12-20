@@ -72,7 +72,10 @@ def combine(results: Mapping[str, SignalResult], config: Config = DEFAULT_CONFIG
         )
 
     total_weight = sum(config.weights[name] for name in available)
-    weights_used = {name: config.weights[name] / total_weight for name in available}
+    weights_used = {
+        name: round(config.weights[name] / total_weight, 12)
+        for name in available
+    }
     final = sum(weights_used[name] * available[name].score for name in available)  # type: ignore[operator]
 
     # Adjustment 1: hard floor.

@@ -18,7 +18,8 @@ interface IntegrationHealth {
 
 const INTEGRATION_LABELS: Record<string, string> = {
   groq: 'GROQ',
-  hugging_face: 'HUGGING FACE',
+  hugging_face: 'HUGGING FACE (DISABLED)',
+  local_ml: 'LOCAL ML',
   virus_total: 'VIRUSTOTAL',
   whois: 'WHOIS',
   search: 'INTELLIGENCE SEARCH',

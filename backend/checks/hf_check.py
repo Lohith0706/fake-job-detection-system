@@ -11,6 +11,27 @@ HF_ROUTER_URL = "https://router.huggingface.co/hf-inference/models/{}"
 DEFAULT_MODEL_ID = "facebook/bart-large-mnli"
 
 
+def check_local_ml(local_ml: dict | None) -> dict:
+    """Return the packaged classifier result without a network or credit dependency."""
+    if local_ml is None:
+        return {
+            "name": "Local ML Classifier",
+            "status": "unknown",
+            "detail": "Local text model is not available.",
+        }
+    probability = float(local_ml["probability"])
+    top_terms = local_ml.get("top_terms") or []
+    status = "fail" if probability >= 70 else "unknown" if probability >= 40 else "pass"
+    return {
+        "name": "Local ML Classifier",
+        "status": status,
+        "detail": (
+            f"Offline text model estimates {probability:.0f}% fraud risk. "
+            f"Top terms: {', '.join(top_terms[:3]) or 'no specific terms'}."
+        ),
+    }
+
+
 def _unavailable(reason: str, local_ml: dict | None) -> dict:
     if local_ml is not None:
         probability = local_ml["probability"]

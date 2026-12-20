@@ -1,4 +1,4 @@
-#  JobGuard Core
+# JobGuard Core
 
 An automated employment fraud detection matrix. JobGuard aggregates 7 specialized network sensors (including ML patterns, DNS MX, and government registries) to perform forensic analysis on job postings and detect scams.
 
@@ -18,9 +18,9 @@ variables in the hosting platform to configure integrations and deployment:
 | `GROQ_API_KEY` | Optional | Enables Groq-backed chat, analysis, and intelligence search. |
 | `GROQ_MODEL` | Optional | Overrides the configured Groq model. |
 | `JOBGUARD_LLM_ENABLED` | Optional | Enables the optional Groq signal in `/api/assess`. |
-| `HF_TOKEN` | Optional | Enables Hugging Face Inference Providers (token needs “Make calls to Inference Providers” permission). |
-| `HF_API_KEY` | Optional | Backward-compatible Hugging Face token variable; `HF_TOKEN` takes precedence. |
-| `HF_MODEL` | Optional | Text classification model served through the Hugging Face router; defaults to `facebook/bart-large-mnli`. |
+| `HF_TOKEN` | Not used | Job analysis uses the bundled local text model and does not call Hugging Face. |
+| `HF_API_KEY` | Not used | Kept only for compatibility with older deployments. |
+| `HF_MODEL` | Not used | Job analysis uses the bundled local text model. |
 | `VT_API_KEY` | Optional | Enables the VirusTotal legacy check. |
 | `ALLOWED_ORIGINS` | Optional | Sets allowed backend CORS origins; defaults to `*`. |
 | `VITE_API_URL` | Optional | Overrides the frontend API base URL; production defaults to `/api`. |
@@ -42,3 +42,29 @@ variables in the hosting platform to configure integrations and deployment:
 4. Run the UI: `npm run dev`
 
 Navigate to `http://localhost:3000` to access the JobGuard Intelligence Dashboard.
+
+## Add real labeled job examples
+
+The bundled Indian evaluation CSV contains synthetic example rows only. They are
+ignored by the evaluator. Replace or append rows in
+`backend/data/eval/indian_eval_template.csv` with postings you have independently
+reviewed. Keep the header and use `scam` or `legit` in the `label` column. Include
+the original `source_url` when available and explain the evidence behind the
+label in `notes`. Do not label a posting from model output alone. For a scam,
+record verifiable evidence such as an upfront-fee request or impersonation; for a
+legitimate posting, verify it through the employer's official careers page or
+another reliable source. Remove the `EXAMPLE ONLY` rows before sharing results.
+
+Run the evaluation from the project root after installing the backend
+requirements and training dependencies (`backend/requirements-train.txt`):
+
+```powershell
+python scripts/train_model.py --indian-eval backend/data/eval/indian_eval_template.csv
+```
+
+The report prints metrics for those labeled rows separately from the Kaggle
+holdout. This evaluation does not use the Indian rows to train the model and
+does not deploy a new model. To change the model, add reviewed examples to a
+separate training dataset, keep an untouched evaluation set, retrain and compare
+the holdout metrics, then deliberately export and deploy the resulting model.
+Do not evaluate on the same rows used for training.

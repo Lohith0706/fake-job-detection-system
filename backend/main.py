@@ -96,7 +96,7 @@ async def analyze_job(job: JobInput):
     from checks.pincode_check import check_pincode
     from checks.mca_check import check_mca
     from checks.vt_check import check_url_safety
-    from checks.hf_check import check_job_scam_hf
+    from checks.hf_check import check_local_ml
     from checks.dns_check import check_email_mx
     from jobguard.models import JobPosting
     from jobguard.signals.ml_text import MLTextSignal
@@ -173,7 +173,7 @@ async def analyze_job(job: JobInput):
         ("Pincode Check", check_pincode(location_text)),
         ("MCA Check", check_mca_after_analysis()),
         ("URL Threat Scan", check_url_safety(target_url)),
-        ("Ensemble AI Classifier", check_job_scam_hf(job_text, local_ml)),
+        ("Local ML Classifier", asyncio.to_thread(check_local_ml, local_ml)),
         ("Email MX Check", check_email_after_analysis()),
     ]
     try:

@@ -79,7 +79,7 @@ def load_indian_eval(path: Path) -> Tuple[List[str], List[int], int]:
     return texts, labels, example_rows
 
 
-def _make_pipeline(random_state: int = RANDOM_STATE):
+def _make_pipeline(random_state: int = RANDOM_STATE, class_weight="balanced"):
     from sklearn.feature_extraction.text import TfidfVectorizer
     from sklearn.linear_model import LogisticRegression
     from sklearn.pipeline import FeatureUnion, Pipeline
@@ -107,7 +107,7 @@ def _make_pipeline(random_state: int = RANDOM_STATE):
         ]
     )
     classifier = LogisticRegression(
-        class_weight="balanced",
+        class_weight=class_weight,
         max_iter=1000,
         random_state=random_state,
         solver="liblinear",
@@ -191,6 +191,7 @@ def train_and_export(
     model_out: Path,
     test_size: float = TEST_SIZE,
     random_state: int = RANDOM_STATE,
+    class_weight="balanced",
 ) -> None:
     from sklearn.model_selection import train_test_split
 
@@ -203,7 +204,7 @@ def train_and_export(
         stratify=labels,
     )
 
-    evaluation_model = _make_pipeline(random_state)
+    evaluation_model = _make_pipeline(random_state, class_weight)
     evaluation_model.fit(train_texts, train_labels)
     kaggle_metrics = _metrics(evaluation_model, holdout_texts, holdout_labels)
     _report_metrics("Kaggle stratified holdout", kaggle_metrics, len(holdout_texts))
@@ -218,7 +219,7 @@ def train_and_export(
             f"(no hand-labeled non-example rows; skipped {example_rows} example rows)."
         )
 
-    final_model = _make_pipeline(random_state)
+    final_model = _make_pipeline(random_state, class_weight)
     final_model.fit(texts, labels)
     model_out.parent.mkdir(parents=True, exist_ok=True)
     with model_out.open("w", encoding="utf-8", newline="\n") as file:
@@ -231,6 +232,7 @@ def train_and_export(
         )
         file.write("\n")
     print(f"Exported full-Kaggle model to {model_out}")
+    print(f"Classifier class_weight: {class_weight}")
     print("Training text fields: title, location, description (company_profile excluded).")
 
 
@@ -241,6 +243,12 @@ def main() -> None:
     parser.add_argument("--model-out", type=Path, default=DEFAULT_MODEL_OUT)
     parser.add_argument("--test-size", type=float, default=TEST_SIZE)
     parser.add_argument("--random-state", type=int, default=RANDOM_STATE)
+    parser.add_argument(
+        "--class-weight",
+        choices=("balanced", "none"),
+        default="balanced",
+        help="Use balanced classes or the dataset's natural class frequency.",
+    )
     args = parser.parse_args()
     if not 0 < args.test_size < 1:
         parser.error("--test-size must be between 0 and 1")
@@ -250,6 +258,7 @@ def main() -> None:
         args.model_out,
         test_size=args.test_size,
         random_state=args.random_state,
+        class_weight=None if args.class_weight == "none" else args.class_weight,
     )
 
 

@@ -5,6 +5,7 @@ import json
 import math
 import re
 from collections import Counter
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, Dict, Mapping, Optional, Tuple
 
@@ -83,6 +84,18 @@ def _validated_model(model: Any) -> Dict[str, Any]:
     }
 
 
+@lru_cache(maxsize=4)
+def _load_model_from_path(path: str) -> Optional[Dict[str, Any]]:
+    """Load and validate a model once per process instead of once per request."""
+    try:
+        with Path(path).open(encoding="utf-8") as file:
+            return _validated_model(json.load(file))
+    except FileNotFoundError:
+        return None
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError(f"could not load ML model from {path}") from exc
+
+
 def _word_terms(text: str) -> Counter[str]:
     tokens = _WORD_RE.findall(text.lower())
     terms = Counter(tokens)
@@ -133,15 +146,7 @@ class MLTextSignal:
             self._model: Optional[Dict[str, Any]] = _validated_model(model)
             return
         path = Path(model_path)
-        try:
-            with path.open(encoding="utf-8") as file:
-                raw_model = json.load(file)
-        except FileNotFoundError:
-            self._model = None
-            return
-        except (OSError, json.JSONDecodeError) as exc:
-            raise ValueError(f"could not load ML model from {path}") from exc
-        self._model = _validated_model(raw_model)
+        self._model = _load_model_from_path(str(path.resolve()))
 
     def analyze(self, posting: JobPosting) -> SignalResult:
         model = self._model
