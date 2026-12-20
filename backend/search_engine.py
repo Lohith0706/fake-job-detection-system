@@ -22,6 +22,7 @@ class CorporateIntel(BaseModel):
     email_pattern: str
     is_verified: bool
     description: str
+    verification_note: str = "AI-generated suggestion; not independently verified."
 
 async def get_corporate_intelligence(query: str) -> CorporateIntel:
     api_key = os.environ.get("GROQ_API_KEY", "")
@@ -29,16 +30,19 @@ async def get_corporate_intelligence(query: str) -> CorporateIntel:
         raise CorporateIntelLookupError("GROQ_API_KEY is not configured.")
     
     prompt = f"""You are an OSINT Corporate Intelligence Analyst.
-Provide a verified intelligence fact-sheet for the company: "{query}"
+Provide a cautious, unverified company information suggestion for the company: "{query}"
+Do not claim that anything is verified. Do not invent a domain, headquarters, or email convention.
+If you do not know a field with high confidence, return "Unknown" for that field.
+All output is an AI estimate and has not been checked against an authoritative registry or website.
 
 Respond ONLY in valid JSON format. Do not include markdown or explanations.
 JSON Schema:
 {{
   "name": "<official company name>",
-  "official_domain": "<primary official website domain, e.g. tcs.com>",
-  "official_hq": "<Global or Main HQ City, Country>",
-  "email_pattern": "<Common corporate email convention, e.g. firstname.lastname@domain.com>",
-  "is_verified": <true if this is a established, recognized global entity, false otherwise>,
+  "official_domain": "<possible domain or Unknown>",
+  "official_hq": "<possible headquarters or Unknown>",
+  "email_pattern": "<possible email convention or Unknown>",
+  "is_verified": false,
   "description": "<1 sentence company summary>"
 }}
 """
@@ -63,6 +67,8 @@ JSON Schema:
             content = content[3:-3]
         
         data = json.loads(content)
+        # Model output is not an authoritative registry or ownership check.
+        data["is_verified"] = False
         result = CorporateIntel(**data)
         record_integration_success("groq")
         record_integration_success("search")

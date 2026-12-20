@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Search, Globe, MapPin, Mail, ShieldCheck, ShieldAlert, Loader2, Building2 } from 'lucide-react';
+import { Search, Globe, MapPin, Mail, ShieldAlert, Loader2, Building2 } from 'lucide-react';
 import { API_BASE_URL } from '../config';
 
 interface CorporateIntel {
@@ -9,6 +9,7 @@ interface CorporateIntel {
   email_pattern: string;
   is_verified: boolean;
   description: string;
+  verification_note?: string;
 }
 
 export default function OsintSearch() {
@@ -143,38 +144,24 @@ export default function OsintSearch() {
               </div>
               <p className="text-xs md:text-sm italic" style={{ color: 'rgba(255, 255, 255, 0.3)' }}>{result.description}</p>
             </div>
-            {result.is_verified ? (
-              <div
-                className="flex items-center gap-2 px-4 py-1.5 text-[10px] font-bold uppercase tracking-widest flex-shrink-0"
-                style={{
-                  background: 'rgba(34, 197, 94, 0.08)',
-                  border: '1px solid rgba(34, 197, 94, 0.25)',
-                  borderRadius: '20px',
-                  color: 'rgba(34, 197, 94, 0.8)',
-                }}
-              >
-                <ShieldCheck className="w-4 h-4" /> VERIFIED_ENTITY
-              </div>
-            ) : (
-              <div
-                className="flex items-center gap-2 px-4 py-1.5 text-[10px] font-bold uppercase tracking-widest flex-shrink-0"
-                style={{
-                  background: 'rgba(245, 158, 11, 0.08)',
-                  border: '1px solid rgba(245, 158, 11, 0.25)',
-                  borderRadius: '20px',
-                  color: 'rgba(245, 158, 11, 0.8)',
-                }}
-              >
-                <ShieldAlert className="w-4 h-4" /> UNVERIFIED_ENTITY
-              </div>
-            )}
+            <div
+              className="flex items-center gap-2 px-4 py-1.5 text-[10px] font-bold uppercase tracking-widest flex-shrink-0"
+              style={{
+                background: 'rgba(245, 158, 11, 0.08)',
+                border: '1px solid rgba(245, 158, 11, 0.25)',
+                borderRadius: '20px',
+                color: 'rgba(245, 158, 11, 0.8)',
+              }}
+            >
+              <ShieldAlert className="w-4 h-4" /> AI SUGGESTION · NOT VERIFIED
+            </div>
           </div>
 
           {/* Details grid */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {[
-              { icon: Globe, label: 'OFFICIAL_DOMAIN', value: result.official_domain },
-              { icon: MapPin, label: 'HQ_LOCATION', value: result.official_hq },
+              { icon: Globe, label: 'POSSIBLE_DOMAIN', value: result.official_domain || 'Unknown' },
+              { icon: MapPin, label: 'POSSIBLE_HQ', value: result.official_hq || 'Unknown' },
             ].map((item, idx) => (
               <div key={idx} className="flex items-start gap-4">
                 <div
@@ -206,9 +193,9 @@ export default function OsintSearch() {
                 <Mail className="w-5 h-5 text-[#ef4444]" />
               </div>
               <div className="flex-1 min-w-0">
-                <label className="text-[10px] uppercase tracking-widest font-bold break-all" style={{ color: 'rgba(255, 255, 255, 0.25)' }}>HR_EMAIL_CONVENTION</label>
-                <div className="font-mono text-sm md:text-lg break-all" style={{ color: 'rgba(255, 255, 255, 0.85)' }}>{result.email_pattern}</div>
-                <p className="text-[10px] mt-2 italic font-sans tracking-wide" style={{ color: 'rgba(255, 255, 255, 0.2)' }}>Note: Any job offer from a domain NOT matching '{result.official_domain}' is highly suspect.</p>
+                <label className="text-[10px] uppercase tracking-widest font-bold break-all" style={{ color: 'rgba(255, 255, 255, 0.25)' }}>POSSIBLE_EMAIL_PATTERN</label>
+                <div className="font-mono text-sm md:text-lg break-all" style={{ color: 'rgba(255, 255, 255, 0.85)' }}>{result.email_pattern || 'Unknown'}</div>
+                <p className="text-xs mt-4 font-sans leading-relaxed text-amber-300">AI-generated suggestions only. JobGuard has not independently verified this company, domain, location, or email pattern. Confirm details using a trusted source you find independently before relying on them.</p>
               </div>
             </div>
           </div>

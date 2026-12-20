@@ -65,3 +65,27 @@ def test_search_route_returns_safe_failure_reason(monkeypatch) -> None:
         "status": "error",
         "message": "The configured Groq model is unavailable.",
     }
+
+
+def test_search_never_marks_language_model_output_as_verified(monkeypatch) -> None:
+    monkeypatch.setenv("GROQ_API_KEY", "unit-test-placeholder")
+
+    class FakeGroq:
+        def __init__(self, api_key: str) -> None:
+            self.chat = SimpleNamespace(completions=SimpleNamespace(create=self.create))
+
+        async def create(self, **kwargs):
+            return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content='''{
+              "name": "Invented Company",
+              "official_domain": "invented.example",
+              "official_hq": "Unknown",
+              "email_pattern": "Unknown",
+              "is_verified": true,
+              "description": "Unverified generated description."
+            }'''))])
+
+    monkeypatch.setattr(search_engine, "AsyncGroq", FakeGroq)
+    result = asyncio.run(search_engine.get_corporate_intelligence("Invented Company"))
+
+    assert result.is_verified is False
+    assert "not independently verified" in result.verification_note

@@ -18,7 +18,9 @@ variables in the hosting platform to configure integrations and deployment:
 | `GROQ_API_KEY` | Optional | Enables Groq-backed chat, analysis, and intelligence search. |
 | `GROQ_MODEL` | Optional | Overrides the configured Groq model. |
 | `JOBGUARD_LLM_ENABLED` | Optional | Enables the optional Groq signal in `/api/assess`. |
-| `HF_API_KEY` | Optional | Enables the Hugging Face legacy check. |
+| `HF_TOKEN` | Optional | Enables Hugging Face Inference Providers (token needs “Make calls to Inference Providers” permission). |
+| `HF_API_KEY` | Optional | Backward-compatible Hugging Face token variable; `HF_TOKEN` takes precedence. |
+| `HF_MODEL` | Optional | Text classification model served through the Hugging Face router; defaults to `facebook/bart-large-mnli`. |
 | `VT_API_KEY` | Optional | Enables the VirusTotal legacy check. |
 | `ALLOWED_ORIGINS` | Optional | Sets allowed backend CORS origins; defaults to `*`. |
 | `VITE_API_URL` | Optional | Overrides the frontend API base URL; production defaults to `/api`. |

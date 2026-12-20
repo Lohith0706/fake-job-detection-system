@@ -29,7 +29,9 @@ def get_integration_status() -> Dict[str, dict]:
     groq_configured = bool(os.environ.get("GROQ_API_KEY", "").strip())
     configured = {
         "groq": groq_configured,
-        "hugging_face": bool(os.environ.get("HF_API_KEY", "").strip()),
+        "hugging_face": bool(
+            (os.environ.get("HF_TOKEN") or os.environ.get("HF_API_KEY") or "").strip()
+        ),
         "virus_total": bool(os.environ.get("VT_API_KEY", "").strip()),
         "whois": True,
         "search": groq_configured,

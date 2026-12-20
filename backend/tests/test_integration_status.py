@@ -9,6 +9,7 @@ def test_integration_status_uses_configuration_without_exposing_values(
     monkeypatch.setattr(integration_status, "_LAST_ERRORS", {})
     monkeypatch.setenv("GROQ_API_KEY", "do-not-return-this")
     monkeypatch.delenv("HF_API_KEY", raising=False)
+    monkeypatch.delenv("HF_TOKEN", raising=False)
     monkeypatch.setenv("VT_API_KEY", "another-private-value")
 
     states = integration_status.get_integration_status()
