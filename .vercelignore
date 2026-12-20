@@ -1,0 +1,8 @@
+# Keep local environments and training data out of the serverless function.
+backend/venv/
+backend/venv311/
+backend/backend/
+backend/tests/
+fake_job_postings*.csv
+scripts/train_model.py
+JobGuard_docs_backend.zip

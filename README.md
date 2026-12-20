@@ -56,11 +56,15 @@ legitimate posting, verify it through the employer's official careers page or
 another reliable source. Remove the `EXAMPLE ONLY` rows before sharing results.
 
 Run the evaluation from the project root after installing the backend
-requirements and training dependencies (`backend/requirements-train.txt`):
+requirements and scikit-learn for training:
 
 ```powershell
 python scripts/train_model.py --indian-eval backend/data/eval/indian_eval_template.csv
 ```
+
+Install the training dependency with `python -m pip install scikit-learn`.
+Production uses `backend/requirements.txt`; it excludes scikit-learn because
+serving uses the bundled plain-Python model.
 
 The report prints metrics for those labeled rows separately from the Kaggle
 holdout. This evaluation does not use the Indian rows to train the model and
