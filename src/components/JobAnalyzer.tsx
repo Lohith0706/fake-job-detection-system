@@ -44,6 +44,11 @@ export function buildAssessmentSummary(assessment: AssessmentResponse): string {
   ].filter(Boolean).join(' ');
 }
 
+function extractJobUrl(text: string): string {
+  const match = text.match(/\bhttps?:\/\/[^\s<>"'`]+/i);
+  return match?.[0].replace(/[),.;!?]+$/, '') ?? '';
+}
+
 export interface LegacyAnalysisResult {
   verdict: string;
   fraud_score: number;
@@ -74,10 +79,6 @@ export default function JobAnalyzer({
 }) {
   const [jobText, setJobText] = useState('');
   const [jobUrl, setJobUrl] = useState('');
-  const [companyName, setCompanyName] = useState('');
-  const [companyWebsite, setCompanyWebsite] = useState('');
-  const [contactEmail, setContactEmail] = useState('');
-  const [location, setLocation] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [assessment, setAssessment] = useState<AssessmentResponse | null>(null);
@@ -103,6 +104,9 @@ export default function JobAnalyzer({
       return;
     }
 
+    const submittedUrl = extractJobUrl(jobText);
+    setJobUrl(submittedUrl);
+
     setLoading(true);
     onReportClear?.();
     setError('');
@@ -122,11 +126,7 @@ export default function JobAnalyzer({
         body: JSON.stringify({
           title: '',
           description: jobText.trim(),
-          company_name: companyName.trim() || undefined,
-          company_website: companyWebsite.trim() || undefined,
-          contact_email: contactEmail.trim() || undefined,
-          location: location.trim() || undefined,
-          source_url: jobUrl.trim() || undefined,
+          source_url: submittedUrl || undefined,
         }),
       });
       if (!assessResponse.ok) {
@@ -145,11 +145,7 @@ export default function JobAnalyzer({
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             job_text: jobText,
-            job_url: jobUrl,
-            company_name: companyName.trim() || undefined,
-            company_website: companyWebsite.trim() || undefined,
-            contact_email: contactEmail.trim() || undefined,
-            location: location.trim() || undefined,
+            job_url: submittedUrl,
           }),
         });
         if (!checksResponse.ok) {
@@ -161,7 +157,7 @@ export default function JobAnalyzer({
         setLegacyCheckError('Display-only checks could not be loaded. The assessment is still available.');
       }
 
-      onAnalysisComplete?.(assessed, legacy, jobUrl, caseIdRef.current);
+      onAnalysisComplete?.(assessed, legacy, submittedUrl, caseIdRef.current);
     } catch {
       emitLog('error', 'ASSESSMENT FAILED. The service may be busy.');
       setError("We couldn't assess this posting; the service is busy, try again.");
@@ -327,60 +323,17 @@ export default function JobAnalyzer({
             <div className="mb-6">
               <div className="text-[10px] font-mono tracking-widest uppercase mb-1" style={{ color: 'rgba(239, 68, 68, 0.8)' }}>[ INVESTIGATION ]</div>
               <h2 className="text-2xl font-mono font-bold uppercase tracking-tight mb-1" style={{ color: 'rgba(255, 255, 255, 0.9)' }}>SUBMIT TARGET</h2>
-              <p className="text-sm" style={{ color: 'rgba(255, 255, 255, 0.35)' }}>Paste a job description to begin fraud analysis. Add its URL if available.</p>
+              <p className="text-sm" style={{ color: 'rgba(255, 255, 255, 0.35)' }}>Paste the full job posting in one box, including company, location, salary, contact details, and URL if available.</p>
             </div>
 
             <div className="space-y-4">
-              {/* URL Input — glass-matched */}
-              <div
-                className="flex items-center px-4 py-3 transition-all"
-                style={{
-                  background: 'rgba(5, 5, 5, 0.5)',
-                  border: '1px solid rgba(255, 255, 255, 0.06)',
-                  borderRadius: '12px',
-                }}
-              >
-                <span className="font-mono text-xs md:text-sm mr-2 md:mr-3 whitespace-nowrap" style={{ color: 'rgba(239, 68, 68, 0.7)' }}>URL &gt;</span>
-                <input
-                  type="url"
-                  value={jobUrl}
-                  onChange={(e) => setJobUrl(e.target.value)}
-                  placeholder="https://company.com/careers/job-post"
-                  className="w-full bg-transparent text-xs md:text-sm font-mono outline-none min-w-0"
-                  style={{ color: 'rgba(255, 255, 255, 0.85)' }}
-                />
-              </div>
-
-              <div className="text-center font-mono text-xs" style={{ color: 'rgba(255, 255, 255, 0.15)' }}>── OR ──</div>
-
-              <div className="space-y-2">
-                <div className="text-[10px] font-mono tracking-widest uppercase" style={{ color: 'rgba(255, 255, 255, 0.35)' }}>Optional company details</div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {[
-                    { value: companyName, setValue: setCompanyName, label: 'Company name', placeholder: 'Company name' },
-                    { value: companyWebsite, setValue: setCompanyWebsite, label: 'Company website', placeholder: 'https://company.com' },
-                    { value: contactEmail, setValue: setContactEmail, label: 'Contact email', placeholder: 'recruiter@company.com' },
-                    { value: location, setValue: setLocation, label: 'Job location', placeholder: 'City, state, pincode' },
-                  ].map((field) => (
-                    <input
-                      key={field.label}
-                      type="text"
-                      aria-label={field.label}
-                      value={field.value}
-                      onChange={(event) => field.setValue(event.target.value)}
-                      placeholder={field.placeholder}
-                      className="w-full bg-[#0a0a0a] border border-[#2a2a2a] focus:border-[#ef4444] px-3 py-2 text-xs font-mono text-[#f5f5f5] outline-none"
-                    />
-                  ))}
-                </div>
-              </div>
-
               {/* Glassmorphism Textarea */}
               <div className="relative">
                 <textarea
+                  aria-label="Full job posting"
                   value={jobText}
                   onChange={(e) => setJobText(e.target.value)}
-                  placeholder="Start writing something amazing..."
+                  placeholder={'Paste the complete job posting here...\n\nInclude the job title, company, responsibilities, requirements, salary, location, recruiter contact, and application links if available.'}
                   className="w-full resize-none text-sm font-mono outline-none"
                   style={{
                     minHeight: '300px',
@@ -560,10 +513,6 @@ export default function JobAnalyzer({
             setLegacyResult(null);
             setJobText('');
             setJobUrl('');
-            setCompanyName('');
-            setCompanyWebsite('');
-            setContactEmail('');
-            setLocation('');
             setIsFinalVerdict(false);
           }}
           className="px-6 py-2 bg-[#1a1a1a] border border-[#2a2a2a] text-[#737373] font-mono text-xs uppercase tracking-widest hover:text-white transition-colors"
