@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Search, Globe, MapPin, Mail, ShieldAlert, Loader2, Building2 } from 'lucide-react';
+import { Search, Loader2 } from 'lucide-react';
+import './company-search.css';
 import { API_BASE_URL } from '../config';
 
 interface CorporateIntel {
@@ -48,9 +49,17 @@ export default function OsintSearch() {
 
 
   return <section className="tool-page"><p className="kicker">Employer research</p><h1>Company search</h1>
-    <form className="lookup paper" onSubmit={handleSearch}><label htmlFor="employer">Company name</label>
-      <div><input id="employer" placeholder="e.g. Tata Motors" value={query} onChange={e=>setQuery(e.target.value)}/>
-      <button className="sample-cta" disabled={loading}>{loading?'Searching…':'Search'}</button></div></form>
+    <form className="employer-search" onSubmit={handleSearch} role="search" aria-label="Company lookup">
+      <label htmlFor="employer">Company name</label>
+      <div className="employer-search-field">
+        <Search size={20} aria-hidden="true"/>
+        <input id="employer" type="search" placeholder="e.g. Tata Motors" value={query} onChange={e=>setQuery(e.target.value)}/>
+        <button type="submit" disabled={loading}>
+          {loading && <Loader2 size={16} className="animate-spin motion-reduce:animate-none" aria-hidden="true"/>}
+          {loading?'Searching…':'Search'}
+        </button>
+      </div>
+    </form>
     {error && <p className="paper" role="alert">{error}</p>}
     {result && <article className="paper"><p className="kicker">Unverified suggestion</p><h2>{result.name}</h2><p>{result.description}</p>
       <dl>{[['Possible domain',result.official_domain],['Possible headquarters',result.official_hq],['Possible email pattern',result.email_pattern]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value || 'Unknown'}</dd></div>)}</dl>
