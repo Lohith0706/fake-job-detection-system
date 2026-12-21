@@ -65,6 +65,12 @@ export interface LegacyAnalysisResult {
   website?: string;
 }
 
+const examples = [
+  "Company: Infosys Limited\nRole: Systems Engineer (Trainee)\nLocation: Pune, Maharashtra (Hybrid)\nSalary: ₹3.6 LPA - ₹4.5 LPA\n\nInfosys is seeking Systems Engineers to join our enterprise solutions team. As an SE, you will work alongside senior developers to build scalable software solutions for our global Fortune 500 clients.\n\nKey Responsibilities:\n- Participate in the full software development lifecycle (SDLC)\n- Write clean, maintainable code in Java or Python\n- Assist in unit testing and bug fixing\n- Collaborate with cross-functional teams using Agile methodologies\n\nMandatory Qualifications:\n- B.E./B.Tech/M.E./M.Tech graduated in 2023 or 2024\n- Minimum 60% or 6.0 CGPA throughout academics\n- Strong foundation in object-oriented programming and datastructures\n- Excellent communication skills\n\nOur campus is located at Rajiv Gandhi Infotech Park, Hinjawadi, Pune, Maharashtra 411057, India.\n\nHow to Apply:\nPlease submit your application exclusively through the Infosys Career portal at https://careers.infosys.com. We do not charge any fees for recruitment. Any communication from email addresses not ending in '@infosys.com' should be considered fraudulent.",
+  "Company: Alpha Global Services\nRole: Client Success Manager\nLocation: Work From Home (Pan India)\nSalary: Best in Industry\n\nWe are hiring immediate joiners for our BPO center. Minimum 12th pass required. Both freshers and experienced candidates can apply. \n\nYour job will be to handle incoming queries from international clients and manage day-to-day backend operations on our CRM. \n\nWe offer competitive pay, performance bonuses, and a flexible work environment. This is a massive opportunity for growth in a fast-paced environment.\n\nIf you are interested, please send your resume to our private inbox to schedule a Zoom interview round.",
+  "Company: Global Earn Network India Pvt Ltd\nRole: Data Entry Specialist / WFH Typist\nLocation: 100% Work From Home (Anywhere in India)\nSalary: ₹45,000 - ₹65,000 per month\n\nURGENT HIRING FOR FRESHERS! NO EXPERIENCE REQUIRED!\n\nWe are hiring 500+ candidates for simple copy-paste and data entry work. You can work from your mobile phone 2-3 hours a day and earn up to ₹2,000 daily! \n\nRequirements:\n- Must have a smartphone or laptop\n- Basic English reading skills\n- 12th pass minimum\n\nHow to apply:\nDo not reply here. Send your Aadhar Card photo and Bank Details directly to our HR on WhatsApp: +91-9876543210 or email us at globalearnhr.2024@gmail.com.\n\nNote: To activate your employee ID and receive your free company laptop, a refundable registration fee of ₹1,499 must be paid via Google Pay after document verification."
+];
+
 export default function JobAnalyzer({
   onAnalysisComplete,
   onReportClear,
@@ -77,6 +83,8 @@ export default function JobAnalyzer({
   ) => void;
   onReportClear?: () => void;
 }) {
+  const postingRef = useRef<HTMLTextAreaElement>(null);
+  const [pasteHint,setPasteHint] = useState('');
   const [jobText, setJobText] = useState('');
   const [jobUrl, setJobUrl] = useState('');
   const [loading, setLoading] = useState(false);
@@ -280,145 +288,34 @@ export default function JobAnalyzer({
   };
 
   if (!assessment) {
-    const wordCount = jobText.trim() ? jobText.trim().split(/\s+/).length : 0;
-    const charCount = jobText.length;
 
-    return (
-      <div className="w-full max-w-3xl mx-auto mt-10">
-        
-        {/* Main Application Header */}
-        <div className="mb-6 md:mb-10 text-center animate-in fade-in slide-in-from-top-4 duration-700">
-          <h1 className="text-2xl md:text-3xl font-bold uppercase tracking-[0.2em] mb-2 flex items-center justify-center gap-2 md:gap-3 px-2" style={{ color: 'rgba(255, 255, 255, 0.95)' }}>
-            <Shield className="w-6 h-6 md:w-8 md:h-8 text-[#ef4444] flex-shrink-0" />
-            <span className="truncate">JOB_GUARD_<span className="text-[#ef4444]">CORE</span></span>
-          </h1>
-          <p className="text-xs tracking-widest uppercase font-mono" style={{ color: 'rgba(255, 255, 255, 0.4)' }}>
-            Automated Employment Fraud Detection Matrix
-          </p>
-        </div>
-
-        {/* Ambient glow behind the glass card */}
-        <div className="relative">
-          <div
-            className="absolute inset-0 -z-10 rounded-[20px]"
-            style={{
-              background: `radial-gradient(ellipse at 70% 40%, rgba(239, 68, 68, 0.15), transparent 70%),
-                           radial-gradient(ellipse at 30% 70%, rgba(200, 40, 40, 0.1), transparent 70%)`,
-              filter: 'blur(40px)',
-              transform: 'scale(1.15)',
-            }}
-          />
-
-          {/* Glass card */}
-          <div
-            className="relative flex-1 flex flex-col p-5 md:p-8 w-full max-w-full"
-            style={{
-              background: 'rgba(10, 10, 10, 0.6)',
-              backdropFilter: 'blur(20px)',
-              WebkitBackdropFilter: 'blur(20px)',
-              border: '1px solid rgba(255, 255, 255, 0.08)',
-              borderRadius: '16px',
-            }}
-          >
-            <div className="mb-6">
-              <div className="text-[10px] font-mono tracking-widest uppercase mb-1" style={{ color: 'rgba(239, 68, 68, 0.8)' }}>[ INVESTIGATION ]</div>
-              <h2 className="text-2xl font-mono font-bold uppercase tracking-tight mb-1" style={{ color: 'rgba(255, 255, 255, 0.9)' }}>SUBMIT TARGET</h2>
-              <p className="text-sm" style={{ color: 'rgba(255, 255, 255, 0.35)' }}>Paste the full job posting in one box, including company, location, salary, contact details, and URL if available.</p>
-            </div>
-
-            <div className="space-y-4">
-              {/* Glassmorphism Textarea */}
-              <div className="relative">
-                <textarea
-                  aria-label="Full job posting"
-                  value={jobText}
-                  onChange={(e) => setJobText(e.target.value)}
-                  placeholder={'Paste the complete job posting here...\n\nInclude the job title, company, responsibilities, requirements, salary, location, recruiter contact, and application links if available.'}
-                  className="w-full resize-none text-sm font-mono outline-none"
-                  style={{
-                    minHeight: '300px',
-                    background: 'rgba(5, 5, 5, 0.5)',
-                    border: '1px solid rgba(255, 255, 255, 0.06)',
-                    borderRadius: '12px',
-                    padding: '16px 20px',
-                    paddingBottom: '48px',
-                    color: 'rgba(255, 255, 255, 0.85)',
-                    scrollbarWidth: 'none',
-                  }}
-                />
-
-                {/* Bottom bar: word/char count + formatting hints */}
-                <div
-                  className="absolute bottom-0 left-0 right-0 flex items-center justify-between px-5 py-3"
-                  style={{
-                    borderTop: '1px solid rgba(255, 255, 255, 0.04)',
-                    borderRadius: '0 0 12px 12px',
-                    background: 'rgba(5, 5, 5, 0.4)',
-                  }}
-                >
-                  <div className="flex items-center gap-2 md:gap-4 font-mono text-[9px] md:text-[10px]" style={{ color: 'rgba(255, 255, 255, 0.25)' }}>
-                    <span>{wordCount} words</span>
-                    <span className="hidden sm:inline">·</span>
-                    <span className="hidden sm:inline">{charCount} chars</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {['B', 'I', 'U'].map((hint) => (
-                      <span
-                        key={hint}
-                        className="flex items-center justify-center text-[10px] font-mono px-2.5 py-1 cursor-default select-none"
-                        style={{
-                          background: 'rgba(255, 255, 255, 0.04)',
-                          border: '1px solid rgba(255, 255, 255, 0.06)',
-                          borderRadius: '20px',
-                          color: 'rgba(255, 255, 255, 0.2)',
-                          fontWeight: hint === 'B' ? 700 : 400,
-                          fontStyle: hint === 'I' ? 'italic' : 'normal',
-                          textDecoration: hint === 'U' ? 'underline' : 'none',
-                        }}
-                      >
-                        {hint}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              {error && (
-                <div className="p-4 bg-[#ef4444]/15 border border-[#ef4444]/30 rounded-lg text-[#ef4444] text-xs font-mono animate-in fade-in slide-in-from-top-2 duration-300">
-                  <div className="flex items-center gap-2 mb-1">
-                    <AlertTriangle className="w-3.5 h-3.5" />
-                    <span className="font-bold">ASSESSMENT_ERROR</span>
-                  </div>
-                  {error}
-                </div>
-              )}
-
-              {/* Analyze Button */}
-              <button
-                onClick={handleAnalyze}
-                disabled={loading}
-                className="w-full font-bold py-3.5 font-mono tracking-widest uppercase transition-all"
-                style={{
-                  background: 'linear-gradient(135deg, rgba(239, 68, 68, 0.7), rgba(180, 30, 30, 0.6))',
-                  border: '1px solid rgba(239, 68, 68, 0.2)',
-                  borderRadius: '12px',
-                  color: 'rgba(255, 255, 255, 0.95)',
-                }}
-                onMouseEnter={(e) => { e.currentTarget.style.background = 'linear-gradient(135deg, rgba(239, 68, 68, 0.85), rgba(200, 40, 40, 0.7))'; }}
-                onMouseLeave={(e) => { e.currentTarget.style.background = 'linear-gradient(135deg, rgba(239, 68, 68, 0.7), rgba(180, 30, 30, 0.6))'; }}
-              >
-                {loading ? (
-                  <span className="flex items-center justify-center gap-2">
-                    <Loader2 className="w-5 h-5 animate-spin" />
-                    ASSESSING POSTING...
-                  </span>
-                ) : '🔒 RUN ANALYSIS'}
-              </button>
-            </div>
-          </div>
-        </div>
+    const fill = (index: number) => {
+      setJobText(examples[index]); setPasteHint(''); setError(''); postingRef.current?.focus();
+    };
+    const paste = async () => {
+      try {
+        const text = await navigator.clipboard.readText();
+        if (!text) throw Error();
+        const field = postingRef.current;
+        if (field) setJobText(field.value.slice(0,field.selectionStart)+text+field.value.slice(field.selectionEnd));
+        setPasteHint('');
+      } catch { setPasteHint('Paste directly into the posting box.'); }
+      postingRef.current?.focus();
+    };
+    return <section className="desk">
+      <div className="opening"><p className="kicker">First impression</p><h1>What gives <em>you pause?</em></h1>
+        <p className="lead">Review a job offer before you send money, documents or a reply.</p>
+        <button className="sample-cta" disabled={loading} onClick={()=>fill(0)}>Try a sample ↗</button>
       </div>
-    );
+      <form className="posting-card" onSubmit={e=>{e.preventDefault();if(!loading)void handleAnalyze()}}>
+        <div className="case-row"><label htmlFor="posting">Job posting</label><button type="button" className="paste" disabled={loading} onClick={paste}>Paste</button></div>
+        <textarea ref={postingRef} id="posting" value={jobText} onChange={e=>{setJobText(e.target.value);setPasteHint('')}} disabled={loading} placeholder="Paste the posting here…" />
+        {pasteHint && <p role="status">{pasteHint}</p>}{error && <p role="alert">{error}</p>}
+        <div className="run-row">{jobText && <button type="button" disabled={loading} onClick={()=>{setJobText('');postingRef.current?.focus()}}>Clear</button>}
+          <button className="run" disabled={loading}>{loading?'Checking posting…':'Run analysis　→'}</button></div>
+      </form>
+      <div className="sample-shelf"><p>Load a sample posting</p><div>{['Office role','Unclear offer','Fee request'].map((label,i)=><button key={label} disabled={loading} onClick={()=>fill(i)}>{label}</button>)}</div></div>
+    </section>;
   }
 
   const caseId = caseIdRef.current;
@@ -449,15 +346,15 @@ export default function JobAnalyzer({
         <motion.div 
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          className="w-full mt-8 bg-[#111111] border border-[#f59e0b] border-l-4 rounded-sm p-8 shadow-[0_0_20px_rgba(245,158,11,0.1)]"
+          className="w-full mt-8 bg-[#fffef7] border border-[#866019] border-l-4 rounded-2xl p-8 shadow-[0_0_20px_rgba(245,158,11,0.1)]"
         >
-          <div className="flex items-center gap-3 text-[#f59e0b] font-mono font-bold text-lg mb-4">
+          <div className="flex items-center gap-3 text-[#866019] font-mono font-bold text-lg mb-4">
             <ClipboardCheck className="w-6 h-6" />
-            &gt; ADDITIONAL_VERIFICATION_REQUIRED
+            Additional verification
           </div>
           
-          <p className="font-mono text-[#737373] text-sm leading-relaxed mb-8 max-w-3xl">
-            Our sensors have flagged this posting as <span className="text-[#f59e0b]">SUSPICIOUS</span>. 
+          <p className="font-mono text-[#516557] text-sm leading-relaxed mb-8 max-w-3xl">
+            Our sensors have flagged this posting as <span className="text-[#866019]">SUSPICIOUS</span>. 
             Confidence is insufficient for a final verdict. 
             Submit additional evidence to complete the investigation.
           </p>
@@ -465,15 +362,15 @@ export default function JobAnalyzer({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
             {getRequestedItems().map((item) => (
               <div key={item.id} className="space-y-2">
-                <label className="block text-xs font-mono text-[#f59e0b] uppercase tracking-wider">
+                <label htmlFor={item.id} className="block text-xs font-mono text-[#866019] uppercase tracking-wider">
                   [ ] {item.label}
                 </label>
                 <input
-                  type="text"
+                  id={item.id} type="text"
                   value={evidenceInputs[item.id] || ''}
                   onChange={(e) => setEvidenceInputs({...evidenceInputs, [item.id]: e.target.value})}
                   placeholder={item.placeholder}
-                  className="w-full bg-[#0a0a0a] border border-[#2a2a2a] focus:border-[#f59e0b] p-3 text-sm font-mono text-[#f5f5f5] outline-none transition-colors"
+                  className="w-full bg-[#eff2e8] border border-[#b9c6b6] focus:border-[#866019] p-3 text-sm font-mono text-[#20392e] outline-none transition-colors"
                 />
               </div>
             ))}
@@ -483,7 +380,7 @@ export default function JobAnalyzer({
             <button
               onClick={handleReanalyze}
               disabled={reloading}
-              className="w-full md:w-auto px-6 md:px-12 py-4 bg-[#f59e0b] hover:bg-[#d97706] text-[#000] font-bold text-xs md:text-sm font-mono tracking-widest uppercase transition-all disabled:opacity-50"
+              className="w-full md:w-auto px-6 md:px-12 py-4 bg-[#866019] hover:brightness-110 text-white font-bold text-xs md:text-sm font-mono tracking-widest uppercase transition-all disabled:opacity-50"
             >
               {reloading ? (
                 <span className="flex items-center gap-2">
@@ -491,14 +388,14 @@ export default function JobAnalyzer({
                   REANALYZING_EVIDENCE...
                 </span>
               ) : (
-                '[ REANALYZE WITH EVIDENCE ]'
+                'Review with evidence'
               )}
             </button>
-            <p className="mt-3 text-[10px] font-mono text-[#737373]">
-              FINAL_VERDICT_MODE: INCONCLUSIVE_STATE_REMOVAL_ENABLED
+            <p className="mt-3 text-[10px] font-mono text-[#516557]">
+              The revised verdict will appear in this case file.
             </p>
             {legacyCheckError && (
-              <p className="mt-3 text-xs font-mono text-[#f59e0b]" role="alert">{legacyCheckError}</p>
+              <p className="mt-3 text-xs font-mono text-[#866019]" role="alert">{legacyCheckError}</p>
             )}
           </div>
         </motion.div>
@@ -515,9 +412,9 @@ export default function JobAnalyzer({
             setJobUrl('');
             setIsFinalVerdict(false);
           }}
-          className="px-6 py-2 bg-[#1a1a1a] border border-[#2a2a2a] text-[#737373] font-mono text-xs uppercase tracking-widest hover:text-white transition-colors"
+          className="px-6 py-2 bg-[#e4e9da] border border-[#b9c6b6] text-[#516557] font-mono text-xs uppercase tracking-widest hover:text-black transition-colors"
         >
-          &lt; NEW_INVESTIGATION
+          Check another posting
         </button>
       </div>
     </div>

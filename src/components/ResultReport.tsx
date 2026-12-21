@@ -101,9 +101,9 @@ export default function ResultReport({
       verdict === 'SUSPICIOUS' ? 'UNVERIFIED' :
         verdict === 'HIGH RISK' || verdict === 'LIKELY_SCAM' ? 'FAKE' : verdict;
   const accentText =
-    verdict === 'SAFE' ? 'text-[#22c55e]' :
-      verdict === 'SUSPICIOUS' ? 'text-[#f59e0b]' :
-        verdict === 'HIGH RISK' || verdict === 'LIKELY_SCAM' ? 'text-[#ef4444]' : 'text-[#737373]';
+    verdict === 'SAFE' ? 'text-[#20663c]' :
+      verdict === 'SUSPICIOUS' ? 'text-[#866019]' :
+        verdict === 'HIGH RISK' || verdict === 'LIKELY_SCAM' ? 'text-[#aa3431]' : 'text-[#516557]';
   const riskScore = result.risk_score ?? result.fraud_score ?? 'N/A';
   const signals = availableSignalsFor(result);
   const reasons = result.reasons ?? [];
@@ -160,34 +160,34 @@ export default function ResultReport({
   };
 
   return (
-    <article className="w-full min-w-0 overflow-hidden rounded-sm border border-[#2a2a2a] border-t-2 bg-[#111111]">
-      <header className="min-w-0 border-b border-[#2a2a2a] p-5 md:p-6">
+    <article aria-label="Posting assessment" className="w-full min-w-0 overflow-hidden rounded-2xl border border-[#b9c6b6] border-t-2 bg-[#fffef7]">
+      <header className="min-w-0 border-b border-[#b9c6b6] p-5 md:p-6">
         <div className="flex flex-col gap-5 md:flex-row md:items-start md:justify-between">
           <div className="min-w-0 break-words">
             <div className="mb-3 flex flex-wrap items-center gap-3">
-              <span className={`bg-[#0a0a0a] px-3 py-1 font-mono text-xs font-bold tracking-widest ${accentText}`}>
+              <span className={`bg-[#eff2e8] px-3 py-1 font-mono text-xs font-bold tracking-widest ${accentText}`}>
                 {classification}
               </span>
               {isFinalVerdict && (
-                <span className="font-mono text-[10px] font-bold text-[#22c55e]">[ EVIDENCE REVIEWED ]</span>
+                <span className="font-mono text-[10px] font-bold text-[#20663c]">[ EVIDENCE REVIEWED ]</span>
               )}
             </div>
-            <h2 className="break-words font-mono text-xl font-bold uppercase tracking-wider text-[#f5f5f5]">
+            <h2 className="break-words font-mono text-xl font-bold uppercase tracking-wider text-[#20392e]">
               {result.verdict}
             </h2>
           </div>
           <div className="flex flex-wrap items-start gap-5">
             <div>
-              <div className="mb-1 font-mono text-[10px] uppercase tracking-widest text-[#737373]">Risk score</div>
+              <div className="mb-1 font-mono text-[10px] uppercase tracking-widest text-[#516557]">Risk score</div>
               <div className="font-mono">
                 <span className={`text-4xl font-bold ${accentText}`}>{riskScore}</span>
-                <span className="ml-1 text-sm text-[#737373]">/100</span>
+                <span className="ml-1 text-sm text-[#516557]">/100</span>
               </div>
             </div>
             <button
               type="button"
               onClick={copyAll}
-              className="bg-[#1a1a1a] px-3 py-2 font-mono text-[10px] font-bold tracking-widest text-[#f5f5f5] transition-colors hover:text-white"
+              className="bg-[#e4e9da] px-3 py-2 font-mono text-[10px] font-bold tracking-widest text-[#20392e] transition-colors hover:text-black"
             >
               {copyStatus}
             </button>
@@ -195,60 +195,60 @@ export default function ResultReport({
         </div>
         <div className="mt-5 grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="min-w-0 break-words">
-            <div className="mb-2 font-mono text-[10px] uppercase tracking-widest text-[#737373]">Confidence</div>
-            <p className="font-mono text-xs text-[#f5f5f5]">{result.confidence ?? 'N/A'}</p>
+            <div className="mb-2 font-mono text-[10px] uppercase tracking-widest text-[#516557]">Confidence</div>
+            <p className="font-mono text-xs text-[#20392e]">{result.confidence ?? 'N/A'}</p>
           </div>
           <div className="min-w-0">
-            <div className="mb-2 font-mono text-[10px] uppercase tracking-widest text-[#737373]">Available signals</div>
+            <div className="mb-2 font-mono text-[10px] uppercase tracking-widest text-[#516557]">Available signals</div>
             <div className="flex flex-wrap gap-x-3 gap-y-1">
               {signals.length ? signals.map((signal) => (
                 <span key={signal} className={`break-words font-mono text-[10px] uppercase ${accentText}`}>{signal}</span>
-              )) : <span className="font-mono text-xs text-[#737373]">None available.</span>}
+              )) : <span className="font-mono text-xs text-[#516557]">None available.</span>}
             </div>
           </div>
           <div className="min-w-0 break-words">
-            <div className="mb-1 font-mono text-[10px] uppercase tracking-widest text-[#737373]">Case ID</div>
-            <p className="break-words font-mono text-xs text-[#f5f5f5]">{caseId}</p>
+            <div className="mb-1 font-mono text-[10px] uppercase tracking-widest text-[#516557]">Case ID</div>
+            <p className="break-words font-mono text-xs text-[#20392e]">{caseId}</p>
           </div>
           <div className="min-w-0 break-words">
-            <div className="mb-1 font-mono text-[10px] uppercase tracking-widest text-[#737373]">Timestamp</div>
-            <p className="break-words font-mono text-xs text-[#f5f5f5]">{timestamp}</p>
+            <div className="mb-1 font-mono text-[10px] uppercase tracking-widest text-[#516557]">Timestamp</div>
+            <p className="break-words font-mono text-xs text-[#20392e]">{timestamp}</p>
           </div>
         </div>
       </header>
 
-      <section className="min-w-0 border-b border-[#2a2a2a] p-5 md:p-6">
+      <section className="min-w-0 border-b border-[#b9c6b6] p-5 md:p-6">
         <h3 className={`mb-3 font-mono text-xs uppercase tracking-widest ${accentText}`}>Summary</h3>
-        <p className="break-words whitespace-pre-line font-mono text-xs leading-relaxed text-[#737373]">
+        <p className="break-words whitespace-pre-line font-mono text-xs leading-relaxed text-[#516557]">
           {valueOrNA(result.summary)}
         </p>
       </section>
 
-      <section className="min-w-0 border-b border-[#2a2a2a] p-5 md:p-6">
+      <section className="min-w-0 border-b border-[#b9c6b6] p-5 md:p-6">
         <h3 className={`mb-4 font-mono text-xs uppercase tracking-widest ${accentText}`}>Case file records</h3>
         <dl className="grid min-w-0 grid-cols-1 gap-x-8 sm:grid-cols-2">
           {records.map(([label, value]) => (
-            <div key={label} className="min-w-0 border-b border-[#2a2a2a]/50 py-3">
-              <dt className="mb-1 font-mono text-[10px] uppercase tracking-widest text-[#737373]">{label}</dt>
-              <dd className="break-words font-mono text-xs text-[#f5f5f5]">{valueOrNA(value)}</dd>
+            <div key={label} className="min-w-0 border-b border-[#b9c6b6]/50 py-3">
+              <dt className="mb-1 font-mono text-[10px] uppercase tracking-widest text-[#516557]">{label}</dt>
+              <dd className="break-words font-mono text-xs text-[#20392e]">{valueOrNA(value)}</dd>
             </div>
           ))}
         </dl>
       </section>
 
-      <section className="min-w-0 border-b border-[#2a2a2a] p-5 md:p-6">
+      <section className="min-w-0 border-b border-[#b9c6b6] p-5 md:p-6">
         <h3 className={`mb-4 font-mono text-xs uppercase tracking-widest ${accentText}`}>Assessment reasons</h3>
         <div className="space-y-3">
           {reasons.length ? reasons.map((reason, index) => (
-            <div key={`${reason.signal ?? 'signal'}-${reason.code ?? 'code'}-${index}`} className="min-w-0 border-b border-[#2a2a2a]/50 pb-3 last:border-0">
+            <div key={`${reason.signal ?? 'signal'}-${reason.code ?? 'code'}-${index}`} className="min-w-0 border-b border-[#b9c6b6]/50 pb-3 last:border-0">
               <div className={`break-words font-mono text-[10px] font-bold uppercase tracking-wider ${accentText}`}>
                 {reason.signal ?? 'N/A'} · {reason.code ?? 'N/A'}
               </div>
-              <p className="break-words font-mono text-xs leading-relaxed text-[#737373]">
+              <p className="break-words font-mono text-xs leading-relaxed text-[#516557]">
                 {reason.message ?? 'N/A'}
               </p>
               {!!reason.evidence?.trim() && (
-                <p className="mt-1 break-words font-mono text-[10px] text-[#737373]">
+                <p className="mt-1 break-words font-mono text-[10px] text-[#516557]">
                   Matched: "{reason.evidence}"
                 </p>
               )}
@@ -256,20 +256,20 @@ export default function ResultReport({
                 <p className={`mt-1 font-mono text-[10px] ${accentText}`}>{reason.points} pts</p>
               )}
             </div>
-          )) : <p className="font-mono text-xs text-[#737373]">No risk reasons were reported.</p>}
+          )) : <p className="font-mono text-xs text-[#516557]">No risk reasons were reported.</p>}
         </div>
         {!!result.red_flags?.length && (
           <div className="mt-4">
-            <h4 className="mb-2 font-mono text-[10px] uppercase tracking-widest text-[#ef4444]">Red flags</h4>
-            <ul className="list-inside list-disc space-y-1 font-mono text-xs text-[#737373]">
+            <h4 className="mb-2 font-mono text-[10px] uppercase tracking-widest text-[#aa3431]">Red flags</h4>
+            <ul className="list-inside list-disc space-y-1 font-mono text-xs text-[#516557]">
               {result.red_flags.map((flag, index) => <li key={`${flag}-${index}`} className="break-words">{flag}</li>)}
             </ul>
           </div>
         )}
         {!!result.green_flags?.length && (
           <div className="mt-4">
-            <h4 className="mb-2 font-mono text-[10px] uppercase tracking-widest text-[#22c55e]">Green flags</h4>
-            <ul className="list-inside list-disc space-y-1 font-mono text-xs text-[#737373]">
+            <h4 className="mb-2 font-mono text-[10px] uppercase tracking-widest text-[#20663c]">Green flags</h4>
+            <ul className="list-inside list-disc space-y-1 font-mono text-xs text-[#516557]">
               {result.green_flags.map((flag, index) => <li key={`${flag}-${index}`} className="break-words">{flag}</li>)}
             </ul>
           </div>
@@ -279,26 +279,26 @@ export default function ResultReport({
       <section className="min-w-0 p-5 md:p-6">
         <h3 className={`mb-4 font-mono text-xs uppercase tracking-widest ${accentText}`}>Sensor pipeline</h3>
         {checksLoading && (
-          <p className="mb-3 break-words font-mono text-xs text-[#737373]">Running existing display-only checks...</p>
+          <p className="mb-3 break-words font-mono text-xs text-[#516557]">Running existing display-only checks...</p>
         )}
-        {checkError && <p className="mb-3 break-words font-mono text-xs text-[#f59e0b]">{checkError}</p>}
+        {checkError && <p className="mb-3 break-words font-mono text-xs text-[#866019]">{checkError}</p>}
         <div className="space-y-3">
           {(result.checks ?? []).map((check, index) => (
-            <div key={`${check.name}-${index}`} className="min-w-0 border-b border-[#2a2a2a]/50 pb-3 last:border-0">
+            <div key={`${check.name}-${index}`} className="min-w-0 border-b border-[#b9c6b6]/50 pb-3 last:border-0">
               <div className="mb-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                <span className="break-words font-mono text-[10px] uppercase text-[#737373]">{check.name}</span>
+                <span className="break-words font-mono text-[10px] uppercase text-[#516557]">{check.name}</span>
                 <span className={`font-mono text-[9px] font-bold uppercase ${
-                  check.status === 'pass' ? 'text-[#22c55e]' :
-                    check.status === 'fail' ? 'text-[#ef4444]' : 'text-[#737373]'
+                  check.status === 'pass' ? 'text-[#20663c]' :
+                    check.status === 'fail' ? 'text-[#aa3431]' : 'text-[#516557]'
                 }`}>[{check.status}]</span>
               </div>
-              <p className="break-words whitespace-pre-line font-mono text-[11px] leading-relaxed text-[#737373]">
+              <p className="break-words whitespace-pre-line font-mono text-[11px] leading-relaxed text-[#516557]">
                 {check.detail}
               </p>
             </div>
           ))}
           {!checksLoading && !checkError && !result.checks?.length && (
-            <p className="font-mono text-xs text-[#737373]">No sensor checks available.</p>
+            <p className="font-mono text-xs text-[#516557]">No sensor checks available.</p>
           )}
         </div>
       </section>
