@@ -159,9 +159,9 @@ def test_http_status_failure_is_reported_as_unreachable() -> None:
         )
     )
 
-    assert result.score == 45.0
+    assert result.score == 15.0
     assert {reason.code for reason in result.reasons} == {
-        "NO_WEBSITE_OR_UNREACHABLE",
+        "WEBSITE_UNREACHABLE",
         "EMAIL_DOMAIN_MISMATCH",
     }
 

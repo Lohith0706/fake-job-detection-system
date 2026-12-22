@@ -2,6 +2,7 @@ import React, { useState, useRef } from 'react';
 import { Shield, AlertTriangle, XCircle, Loader2, ChevronRight, ClipboardCheck } from 'lucide-react';
 import { motion } from 'motion/react';
 import { API_BASE_URL } from '../config';
+import { riskLabel } from '../report-format';
 import ResultReport, { type ResultReportData } from './ResultReport';
 
 export interface Check {
@@ -15,6 +16,7 @@ export interface AssessmentReason {
   code?: string;
   message?: string;
   points?: number;
+  evidence?: string;
 }
 
 export interface AssessmentResponse {
@@ -38,7 +40,7 @@ export function buildAssessmentSummary(assessment: AssessmentResponse): string {
     .slice(0, 2);
 
   return [
-    `Combined assessment: ${verdict} (${assessment.risk_score}/100).`,
+    `Detected risk: ${riskLabel(assessment.verdict)} (${assessment.risk_score}/100).`,
     signalScores.length ? `Individual signal scores: ${signalScores.join('; ')}.` : '',
     findings.length ? `Key findings: ${findings.join('; ')}.` : '',
   ].filter(Boolean).join(' ');
@@ -79,7 +81,7 @@ export default function JobAnalyzer({
     assessment: AssessmentResponse,
     legacyResult: LegacyAnalysisResult | null,
     url: string,
-    caseId: string
+    caseId: string, timestamp: string, checkError: string, reviewed: boolean
   ) => void;
   onReportClear?: () => void;
 }) {
@@ -98,7 +100,9 @@ export default function JobAnalyzer({
   const [evidenceInputs, setEvidenceInputs] = useState<Record<string, string>>({});
   const [reloading, setReloading] = useState(false);
   const [isFinalVerdict, setIsFinalVerdict] = useState(false);
-  const caseIdRef = useRef(`CASE-${Math.floor(1000 + Math.random() * 9000)}-IDENTIFIED`);
+  const timestampRef = useRef('');
+  const [evidenceError,setEvidenceError] = useState('');
+  const caseIdRef = useRef('');
 
   const emitLog = (type: 'info' | 'warn' | 'error' | 'success' | 'debug', message: string) => {
     const bc = new BroadcastChannel('jobguard_logs');
@@ -106,8 +110,36 @@ export default function JobAnalyzer({
     bc.close();
   };
 
+  const loadChecks = async (assessed: AssessmentResponse, submittedUrl: string) => {
+      setLegacyChecksLoading(true);
+      setLegacyCheckError('');
+      let checkError = '';
+      let legacy: LegacyAnalysisResult | null = null;
+      try {
+        const checksResponse = await fetch(`${API_BASE_URL}/analyze`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            job_text: jobText,
+            job_url: submittedUrl,
+          }),
+        });
+        if (!checksResponse.ok) {
+          throw new Error(`Display checks request failed with status ${checksResponse.status}`);
+        }
+        legacy = (await checksResponse.json()) as LegacyAnalysisResult;
+        setLegacyResult(legacy);
+      } catch {
+        checkError = 'Employer details and supporting checks could not be loaded.';
+        setLegacyCheckError(checkError);
+      }
+
+      onAnalysisComplete?.(assessed, legacy, submittedUrl, caseIdRef.current,timestampRef.current,checkError,false);
+      setLegacyChecksLoading(false);
+  };
+
   const handleAnalyze = async () => {
-    if (!jobText.trim()) {
+    if (!jobText.trim() || /^https?:\/\/\S+$/i.test(jobText.trim())) {
       setError('Paste a job description to assess it. A URL alone is not enough.');
       return;
     }
@@ -122,6 +154,7 @@ export default function JobAnalyzer({
     setLegacyResult(null);
     setLegacyCheckError('');
     setLegacyChecksLoading(true);
+    setEvidenceError('');
     setIsFinalVerdict(false);
     setEvidenceInputs({});
 
@@ -142,30 +175,12 @@ export default function JobAnalyzer({
       }
 
       const assessed = (await assessResponse.json()) as AssessmentResponse;
-      caseIdRef.current = `CASE-${Math.floor(1000 + Math.random() * 9000)}-IDENTIFIED`;
+      caseIdRef.current = "CASE-" + crypto.randomUUID();
+      timestampRef.current = new Date().toISOString();
       setAssessment(assessed);
       emitLog('success', 'JOB ASSESSMENT COMPLETED.');
 
-      let legacy: LegacyAnalysisResult | null = null;
-      try {
-        const checksResponse = await fetch(`${API_BASE_URL}/analyze`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            job_text: jobText,
-            job_url: submittedUrl,
-          }),
-        });
-        if (!checksResponse.ok) {
-          throw new Error(`Display checks request failed with status ${checksResponse.status}`);
-        }
-        legacy = (await checksResponse.json()) as LegacyAnalysisResult;
-        setLegacyResult(legacy);
-      } catch {
-        setLegacyCheckError('Display-only checks could not be loaded. The assessment is still available.');
-      }
-
-      onAnalysisComplete?.(assessed, legacy, submittedUrl, caseIdRef.current);
+      await loadChecks(assessed,submittedUrl);
     } catch {
       emitLog('error', 'ASSESSMENT FAILED. The service may be busy.');
       setError("We couldn't assess this posting; the service is busy, try again.");
@@ -178,10 +193,12 @@ export default function JobAnalyzer({
   const handleReanalyze = async () => {
     const hasAnyInput = Object.values(evidenceInputs).some(val => (val as string).trim().length > 0);
     if (!hasAnyInput) {
+      setEvidenceError('Add at least one supporting detail before requesting review.');
       emitLog('error', 'INSUFFICIENT_DATA: Provide at least one verification input to proceed');
       return;
     }
 
+    setEvidenceError('');
     setReloading(true);
     emitLog('info', 'FINAL_VERDICT_PROTOCOL: PROCESSING NEW EVIDENCE...');
 
@@ -206,7 +223,7 @@ export default function JobAnalyzer({
       const data = await res.json();
 
       if (data.available === false || data.verdict === 'UNAVAILABLE') {
-        setLegacyCheckError(data.summary || 'Evidence review is temporarily unavailable.');
+        setEvidenceError(data.summary || 'Evidence review is temporarily unavailable.');
         return;
       }
 
@@ -234,13 +251,13 @@ export default function JobAnalyzer({
       setLegacyResult(finalResult);
       setIsFinalVerdict(true);
       setLegacyCheckError('');
-      onAnalysisComplete?.(finalAssessment, finalResult, jobUrl, caseIdRef.current);
+      onAnalysisComplete?.(finalAssessment, finalResult, jobUrl, caseIdRef.current,timestampRef.current,'',true);
       emitLog('success', 'INVESTIGATION_CLOSED: FINAL_VERDICT_ESTABLISHED.');
       
       // Scroll to top to show final result
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
-      setLegacyCheckError('Evidence review failed. Please try again.');
+      setEvidenceError('Evidence review failed. Please try again.');
       emitLog('error', 'SYSTEM_FAILURE during evidence reprocessed.');
     } finally {
       setReloading(false);
@@ -303,14 +320,15 @@ export default function JobAnalyzer({
       postingRef.current?.focus();
     };
     return <section className="desk">
-      <div className="opening"><p className="kicker">First impression</p><h1>What gives <em>you pause?</em></h1>
+      <div className="opening"><p className="kicker">First impression</p><h1>Check a <em>job offer</em></h1>
         <p className="lead">Review a job offer before you send money, documents or a reply.</p>
-        <button className="sample-cta" disabled={loading} onClick={()=>fill(0)}>Try a sample ↗</button>
+
       </div>
       <form className="posting-card" onSubmit={e=>{e.preventDefault();if(!loading)void handleAnalyze()}}>
         <div className="case-row"><label htmlFor="posting">Job posting</label><button type="button" className="paste" disabled={loading} onClick={paste}>Paste</button></div>
         <textarea ref={postingRef} id="posting" value={jobText} onChange={e=>{setJobText(e.target.value);setPasteHint('')}} disabled={loading} placeholder="Paste the posting here…" />
         {pasteHint && <p role="status">{pasteHint}</p>}{error && <p role="alert">{error}</p>}
+        <p className="intake-note">Submitting sends this posting to JobGuard. Case history stays in this browser.</p>
         <div className="run-row">{jobText && <button type="button" disabled={loading} onClick={()=>{setJobText('');postingRef.current?.focus()}}>Clear</button>}
           <button className="run" disabled={loading}>{loading?'Checking posting…':'Run analysis　→'}</button></div>
       </form>
@@ -319,7 +337,7 @@ export default function JobAnalyzer({
   }
 
   const caseId = caseIdRef.current;
-  const timestamp = new Date().toISOString().replace('T', ' ').substring(0, 19) + ' UTC';
+  const timestamp = timestampRef.current;
   const reportResult: ResultReportData = {
     ...assessment,
     ...legacyResult,
@@ -339,10 +357,11 @@ export default function JobAnalyzer({
         isFinalVerdict={isFinalVerdict}
         checksLoading={legacyChecksLoading}
         checkError={legacyCheckError}
+        retry={reloading?undefined:()=>void loadChecks(assessment,jobUrl)}
       />
 
       {/* NEW: Verification Request System */}
-      {assessment.verdict === 'SUSPICIOUS' && !isFinalVerdict && (
+      {assessment.verdict === 'SUSPICIOUS' && !isFinalVerdict && !legacyChecksLoading && (
         <motion.div 
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
@@ -394,8 +413,8 @@ export default function JobAnalyzer({
             <p className="mt-3 text-[10px] font-mono text-[#516557]">
               The revised verdict will appear in this case file.
             </p>
-            {legacyCheckError && (
-              <p className="mt-3 text-xs font-mono text-[#866019]" role="alert">{legacyCheckError}</p>
+            {evidenceError && (
+              <p className="mt-3 text-xs font-mono text-[#866019]" role="alert">{evidenceError}</p>
             )}
           </div>
         </motion.div>
@@ -404,6 +423,7 @@ export default function JobAnalyzer({
       {/* Actions */}
       <div className="mt-10 flex justify-center gap-4">
         <button
+          disabled={loading || reloading || legacyChecksLoading}
           onClick={() => {
             onReportClear?.();
             setAssessment(null);

@@ -93,17 +93,25 @@ def combine(results: Mapping[str, SignalResult], config: Config = DEFAULT_CONFIG
 
     # Reasons: rank by points x base signal weight, highest first (decision P7).
     ranked: List[Tuple[float, str, str, Reason]] = []
-    for name, r in available.items():
+    for name, r in results.items():
         for reason in r.reasons:
+            if r.score is None and reason.points != 0:
+                continue
             impact = reason.points * config.weights[name]
             ranked.append((impact, name, reason.code, reason))
     ranked.sort(key=lambda t: (-t[0], t[1], t[2]))
     top_reasons = tuple(t[3] for t in ranked[: config.max_reasons])
 
+    confidence = _confidence([r.score for r in available.values()], config)  # type: ignore[misc]
+    if confidence == Confidence.HIGH and (("company" in components and components["company"] is None) or any(
+        reason.code in {"WEBSITE_UNREACHABLE", "NO_WEBSITE_OR_UNREACHABLE"} for _, _, _, reason in ranked
+    )):
+        confidence = Confidence.MEDIUM
+
     return Assessment(
         risk_score=risk_score,
         verdict=verdict_for(risk_score, config),
-        confidence=_confidence([r.score for r in available.values()], config),  # type: ignore[misc]
+        confidence=confidence,
         reasons=top_reasons,
         components=components,
         weights_used=weights_used,

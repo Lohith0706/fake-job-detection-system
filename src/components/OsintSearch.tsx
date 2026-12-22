@@ -15,6 +15,7 @@ interface CorporateIntel {
 
 export default function OsintSearch() {
   const [query, setQuery] = useState('');
+  const [checkedAt,setCheckedAt] = useState('');
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<CorporateIntel | null>(null);
   const [error, setError] = useState('');
@@ -38,6 +39,7 @@ export default function OsintSearch() {
       if (data.status === 'error') {
         setError(data.message);
       } else {
+        setCheckedAt(new Date().toISOString());
         setResult(data);
       }
     } catch (err) {
@@ -61,8 +63,8 @@ export default function OsintSearch() {
       </div>
     </form>
     {error && <p className="paper" role="alert">{error}</p>}
-    {result && <article className="paper"><p className="kicker">Unverified suggestion</p><h2>{result.name}</h2><p>{result.description}</p>
+    {result && <article className="paper"><p className="search-notice">Unverified suggestion</p><h2>{result.name}</h2><p>{result.description}</p>
       <dl>{[['Possible domain',result.official_domain],['Possible headquarters',result.official_hq],['Possible email pattern',result.email_pattern]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value || 'Unknown'}</dd></div>)}</dl>
-      <p>{result.verification_note}</p><p>These are AI-generated suggestions. Confirm company details through an independent source.</p></article>}
+      <p>Source: JobGuard AI company search · Retrieved {checkedAt.slice(0,19).replace('T',' ')} UTC</p><p>{result.verification_note}</p><p>These are AI-generated suggestions. Confirm company details through an independent source.</p></article>}
   </section>;
 }

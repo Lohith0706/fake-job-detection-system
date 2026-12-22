@@ -1,3 +1,4 @@
+import { displayTime, recordValue, riskLabel } from '../report-format';
 import { useEffect, useRef, useState } from 'react';
 import type { AssessmentResponse, LegacyAnalysisResult } from './JobAnalyzer';
 
@@ -17,6 +18,7 @@ interface ResultReportProps {
   isFinalVerdict: boolean;
   checksLoading?: boolean;
   checkError?: string;
+  retry?: () => void;
 }
 
 const availableSignalsFor = (result: ResultReportData) =>
@@ -30,13 +32,10 @@ const valueOrNA = (value?: string | null) => value?.trim() || 'N/A';
 export function buildReportText(
   result: ResultReportData,
   caseId: string,
-  timestamp: string
+  timestamp: string, loading = false, error = ''
 ): string {
   const verdict = result.verdict.toUpperCase();
-  const classification =
-    verdict === 'SAFE' ? 'REAL' :
-      verdict === 'SUSPICIOUS' ? 'UNVERIFIED' :
-        verdict === 'HIGH RISK' || verdict === 'LIKELY_SCAM' ? 'FAKE' : verdict;
+  const classification = riskLabel(verdict);
   const signals = availableSignalsFor(result);
   const checks = result.checks ?? [];
   const reasons = result.reasons ?? [];
@@ -47,17 +46,17 @@ export function buildReportText(
     ['Location', result.location],
     ['Mail', result.contact_email],
     ['Website', result.website || result.company_website],
-  ].map(([label, value]) => `${label}: ${valueOrNA(value)}`);
+  ].map(([label, value]) => `${label}: ${recordValue(value,loading,error)}`);
 
   return [
     'HEADER',
     `Classification: ${classification}`,
-    `Verdict: ${result.verdict}`,
+    'Employer legitimacy has not been established.',
     `Risk score: ${result.risk_score ?? result.fraud_score ?? 'N/A'}/100`,
     `Confidence: ${result.confidence ?? 'N/A'}`,
     `Available signals: ${signals.length ? signals.join(', ') : 'None'}`,
     `Case ID: ${caseId}`,
-    `Timestamp: ${timestamp}`,
+    `Timestamp: ${displayTime(timestamp)}`,
     '',
     'SUMMARY',
     valueOrNA(result.summary),
@@ -81,7 +80,7 @@ export function buildReportText(
     'SENSOR PIPELINE',
     ...(checks.length
       ? checks.map((check) => `${check.name} [${check.status}]: ${check.detail}`)
-      : ['No sensor checks available.']),
+      : [loading?'Checks pending':error||'No sensor checks available.']),
   ].join('\n');
 }
 
@@ -91,19 +90,12 @@ export default function ResultReport({
   timestamp,
   isFinalVerdict,
   checksLoading = false,
-  checkError = '',
+  checkError = '', retry,
 }: ResultReportProps) {
   const [copyStatus, setCopyStatus] = useState<'COPY ALL' | 'COPIED' | 'COPY FAILED'>('COPY ALL');
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const verdict = result.verdict.toUpperCase();
-  const classification =
-    verdict === 'SAFE' ? 'REAL' :
-      verdict === 'SUSPICIOUS' ? 'UNVERIFIED' :
-        verdict === 'HIGH RISK' || verdict === 'LIKELY_SCAM' ? 'FAKE' : verdict;
-  const accentText =
-    verdict === 'SAFE' ? 'text-[#20663c]' :
-      verdict === 'SUSPICIOUS' ? 'text-[#866019]' :
-        verdict === 'HIGH RISK' || verdict === 'LIKELY_SCAM' ? 'text-[#aa3431]' : 'text-[#516557]';
+  const classification = riskLabel(verdict);
   const riskScore = result.risk_score ?? result.fraud_score ?? 'N/A';
   const signals = availableSignalsFor(result);
   const reasons = result.reasons ?? [];
@@ -121,7 +113,7 @@ export default function ResultReport({
   }, []);
 
   const copyAll = async () => {
-    const text = buildReportText(result, caseId, timestamp);
+    const text = buildReportText(result, caseId, timestamp, checksLoading, checkError);
     try {
       if (navigator.clipboard?.writeText) {
         try {
@@ -159,149 +151,27 @@ export default function ResultReport({
     copyTimer.current = setTimeout(() => setCopyStatus('COPY ALL'), 2000);
   };
 
-  return (
-    <article aria-label="Posting assessment" className="w-full min-w-0 overflow-hidden rounded-2xl border border-[#b9c6b6] border-t-2 bg-[#fffef7]">
-      <header className="min-w-0 border-b border-[#b9c6b6] p-5 md:p-6">
-        <div className="flex flex-col gap-5 md:flex-row md:items-start md:justify-between">
-          <div className="min-w-0 break-words">
-            <div className="mb-3 flex flex-wrap items-center gap-3">
-              <span className={`bg-[#eff2e8] px-3 py-1 font-mono text-xs font-bold tracking-widest ${accentText}`}>
-                {classification}
-              </span>
-              {isFinalVerdict && (
-                <span className="font-mono text-[10px] font-bold text-[#20663c]">[ EVIDENCE REVIEWED ]</span>
-              )}
-            </div>
-            <h2 className="break-words font-mono text-xl font-bold uppercase tracking-wider text-[#20392e]">
-              {result.verdict}
-            </h2>
-          </div>
-          <div className="flex flex-wrap items-start gap-5">
-            <div>
-              <div className="mb-1 font-mono text-[10px] uppercase tracking-widest text-[#516557]">Risk score</div>
-              <div className="font-mono">
-                <span className={`text-4xl font-bold ${accentText}`}>{riskScore}</span>
-                <span className="ml-1 text-sm text-[#516557]">/100</span>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={copyAll}
-              className="bg-[#e4e9da] px-3 py-2 font-mono text-[10px] font-bold tracking-widest text-[#20392e] transition-colors hover:text-black"
-            >
-              {copyStatus}
-            </button>
-          </div>
-        </div>
-        <div className="mt-5 grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="min-w-0 break-words">
-            <div className="mb-2 font-mono text-[10px] uppercase tracking-widest text-[#516557]">Confidence</div>
-            <p className="font-mono text-xs text-[#20392e]">{result.confidence ?? 'N/A'}</p>
-          </div>
-          <div className="min-w-0">
-            <div className="mb-2 font-mono text-[10px] uppercase tracking-widest text-[#516557]">Available signals</div>
-            <div className="flex flex-wrap gap-x-3 gap-y-1">
-              {signals.length ? signals.map((signal) => (
-                <span key={signal} className={`break-words font-mono text-[10px] uppercase ${accentText}`}>{signal}</span>
-              )) : <span className="font-mono text-xs text-[#516557]">None available.</span>}
-            </div>
-          </div>
-          <div className="min-w-0 break-words">
-            <div className="mb-1 font-mono text-[10px] uppercase tracking-widest text-[#516557]">Case ID</div>
-            <p className="break-words font-mono text-xs text-[#20392e]">{caseId}</p>
-          </div>
-          <div className="min-w-0 break-words">
-            <div className="mb-1 font-mono text-[10px] uppercase tracking-widest text-[#516557]">Timestamp</div>
-            <p className="break-words font-mono text-xs text-[#20392e]">{timestamp}</p>
-          </div>
-        </div>
-      </header>
-
-      <section className="min-w-0 border-b border-[#b9c6b6] p-5 md:p-6">
-        <h3 className={`mb-3 font-mono text-xs uppercase tracking-widest ${accentText}`}>Summary</h3>
-        <p className="break-words whitespace-pre-line font-mono text-xs leading-relaxed text-[#516557]">
-          {valueOrNA(result.summary)}
-        </p>
-      </section>
-
-      <section className="min-w-0 border-b border-[#b9c6b6] p-5 md:p-6">
-        <h3 className={`mb-4 font-mono text-xs uppercase tracking-widest ${accentText}`}>Case file records</h3>
-        <dl className="grid min-w-0 grid-cols-1 gap-x-8 sm:grid-cols-2">
-          {records.map(([label, value]) => (
-            <div key={label} className="min-w-0 border-b border-[#b9c6b6]/50 py-3">
-              <dt className="mb-1 font-mono text-[10px] uppercase tracking-widest text-[#516557]">{label}</dt>
-              <dd className="break-words font-mono text-xs text-[#20392e]">{valueOrNA(value)}</dd>
-            </div>
-          ))}
-        </dl>
-      </section>
-
-      <section className="min-w-0 border-b border-[#b9c6b6] p-5 md:p-6">
-        <h3 className={`mb-4 font-mono text-xs uppercase tracking-widest ${accentText}`}>Assessment reasons</h3>
-        <div className="space-y-3">
-          {reasons.length ? reasons.map((reason, index) => (
-            <div key={`${reason.signal ?? 'signal'}-${reason.code ?? 'code'}-${index}`} className="min-w-0 border-b border-[#b9c6b6]/50 pb-3 last:border-0">
-              <div className={`break-words font-mono text-[10px] font-bold uppercase tracking-wider ${accentText}`}>
-                {reason.signal ?? 'N/A'} · {reason.code ?? 'N/A'}
-              </div>
-              <p className="break-words font-mono text-xs leading-relaxed text-[#516557]">
-                {reason.message ?? 'N/A'}
-              </p>
-              {!!reason.evidence?.trim() && (
-                <p className="mt-1 break-words font-mono text-[10px] text-[#516557]">
-                  Matched: "{reason.evidence}"
-                </p>
-              )}
-              {reason.points !== undefined && (
-                <p className={`mt-1 font-mono text-[10px] ${accentText}`}>{reason.points} pts</p>
-              )}
-            </div>
-          )) : <p className="font-mono text-xs text-[#516557]">No risk reasons were reported.</p>}
-        </div>
-        {!!result.red_flags?.length && (
-          <div className="mt-4">
-            <h4 className="mb-2 font-mono text-[10px] uppercase tracking-widest text-[#aa3431]">Red flags</h4>
-            <ul className="list-inside list-disc space-y-1 font-mono text-xs text-[#516557]">
-              {result.red_flags.map((flag, index) => <li key={`${flag}-${index}`} className="break-words">{flag}</li>)}
-            </ul>
-          </div>
-        )}
-        {!!result.green_flags?.length && (
-          <div className="mt-4">
-            <h4 className="mb-2 font-mono text-[10px] uppercase tracking-widest text-[#20663c]">Green flags</h4>
-            <ul className="list-inside list-disc space-y-1 font-mono text-xs text-[#516557]">
-              {result.green_flags.map((flag, index) => <li key={`${flag}-${index}`} className="break-words">{flag}</li>)}
-            </ul>
-          </div>
-        )}
-      </section>
-
-      <section className="min-w-0 p-5 md:p-6">
-        <h3 className={`mb-4 font-mono text-xs uppercase tracking-widest ${accentText}`}>Sensor pipeline</h3>
-        {checksLoading && (
-          <p className="mb-3 break-words font-mono text-xs text-[#516557]">Running existing display-only checks...</p>
-        )}
-        {checkError && <p className="mb-3 break-words font-mono text-xs text-[#866019]">{checkError}</p>}
-        <div className="space-y-3">
-          {(result.checks ?? []).map((check, index) => (
-            <div key={`${check.name}-${index}`} className="min-w-0 border-b border-[#b9c6b6]/50 pb-3 last:border-0">
-              <div className="mb-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                <span className="break-words font-mono text-[10px] uppercase text-[#516557]">{check.name}</span>
-                <span className={`font-mono text-[9px] font-bold uppercase ${
-                  check.status === 'pass' ? 'text-[#20663c]' :
-                    check.status === 'fail' ? 'text-[#aa3431]' : 'text-[#516557]'
-                }`}>[{check.status}]</span>
-              </div>
-              <p className="break-words whitespace-pre-line font-mono text-[11px] leading-relaxed text-[#516557]">
-                {check.detail}
-              </p>
-            </div>
-          ))}
-          {!checksLoading && !checkError && !result.checks?.length && (
-            <p className="font-mono text-xs text-[#516557]">No sensor checks available.</p>
-          )}
-        </div>
-      </section>
-    </article>
-  );
+  const unknown = (result.checks ?? []).filter(check=>check.status==='unknown').length;
+  function renderReason(reason: typeof reasons[number], index: number) {
+    return <li key={index}><b>{reason.message || reason.code}</b>{reason.evidence && <blockquote>“{reason.evidence}”</blockquote>}
+      <small>{reason.signal} · {reason.code}{reason.points!=null?' · '+Number(reason.points.toFixed(1))+' points':''}</small></li>;
+  }
+  return <article className="case-report" aria-label="Posting assessment">
+    <header className="case-cover"><div className="report-tag">Posting assessment {isFinalVerdict && '· Evidence reviewed'}</div>
+      <h1>{classification}</h1><div className="score-line"><strong>{riskScore}<small>/100 risk</small></strong><span>Score confidence · {result.confidence || 'Not available'}</span></div>
+      <p>This estimates risk from the available signals. Employer identity and the vacancy still need independent confirmation.</p>
+      <p role="status">{checksLoading?'Checking employer details and supporting evidence…':checkError || (result.checks?.length?unknown+' of '+result.checks.length+' supporting checks returned no data.':'No supporting checks reported.')}</p>
+      {checkError && retry && <button className="secondary" onClick={retry}>Retry checks</button>}
+    </header>
+    <section><h2>Why this result?</h2>{reasons.length?<ol>{reasons.slice(0,3).map(renderReason)}</ol>:<p>No specific risk reasons were reported.</p>}
+    <div className="next-step"><b>Next step</b><p>{verdict==='LIKELY_SCAM'?'Pause before paying or sharing documents. Contact the employer through its independently listed careers page.':verdict==='SUSPICIOUS'?'Ask for the official vacancy link and confirm the recruiter through the employer’s published contact channel.':'Find the same role on the employer’s own careers page before sharing personal information.'}</p></div></section>
+    <section><h2>Case details</h2><dl>{records.map(([key,value])=><div key={key}><dt>{key}</dt><dd>{recordValue(value,checksLoading,checkError)}</dd></div>)}
+      <div><dt>Case ID</dt><dd>{caseId}</dd></div><div><dt>Analysis time</dt><dd>{displayTime(timestamp)}</dd></div></dl></section>
+    <details><summary>Full evidence and technical checks</summary><p>{result.summary}</p><p><b>Available signals</b> · {signals.join(', ') || 'None'}</p>
+      {reasons.length>0 && <ol>{reasons.map(renderReason)}</ol>}
+      {[result.red_flags,result.green_flags].map((flags,i)=>flags?.length?<div key={i}><h3>{i?'Reassuring details':'Warning signs'}</h3><ul>{flags.map((flag,j)=><li key={j}>{flag}</li>)}</ul></div>:null)}
+      {(result.checks||[]).map((check,i)=><div className="sensor-row" key={i}><b>{check.name}</b><span>{check.status==='unknown'?'No data':check.status==='pass'?'Passed':'Flagged'}</span><p>{check.detail}</p></div>)}
+      {(checksLoading||checkError)&&<p>{checkError||'Checks pending…'}</p>}</details>
+    <footer><button className="secondary" onClick={copyAll}>{copyStatus}</button></footer>
+  </article>;
 }

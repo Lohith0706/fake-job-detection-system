@@ -171,10 +171,8 @@ class CompanySignal:
         if not response.ok:
             if response.status_code < 400:
                 return SignalResult.unavailable()
-            add_reason(
-                "NO_WEBSITE_OR_UNREACHABLE",
-                "Company website could not be reached",
-            )
+            reasons.append(Reason(signal=SIGNAL_NAME, code="WEBSITE_UNREACHABLE",
+                                  message="Company website could not be reached; employer verification is incomplete.", points=0.0))
         else:
             final_url = response.url or posting.company_website or ""
             if final_url.lower().startswith("http://"):
@@ -198,4 +196,6 @@ class CompanySignal:
                 "Contact email domain does not match the company website",
             )
 
+        if not response.ok and total == 0:
+            return SignalResult(score=None, reasons=tuple(reasons))
         return SignalResult(score=min(100.0, total), reasons=tuple(reasons))

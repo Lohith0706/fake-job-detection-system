@@ -218,3 +218,15 @@ def test_custom_config_changes_verdict():
     cfg = dataclasses.replace(DEFAULT_CONFIG, safe_max=10)
     assert verdict_for(20, cfg) == Verdict.SUSPICIOUS
     assert verdict_for(20) == Verdict.SAFE
+
+
+def test_unreachable_site_retains_uncertainty_without_adding_risk():
+    assessment = combine({
+        "rules": sr(0),
+        "ml": sr(5),
+        "salary": sr(0),
+        "company": sr(None, "WEBSITE_UNREACHABLE", signal="company", points=0),
+    })
+    assert assessment.confidence == Confidence.MEDIUM
+    assert "company" not in assessment.weights_used
+    assert any(r.code == "WEBSITE_UNREACHABLE" for r in assessment.reasons)

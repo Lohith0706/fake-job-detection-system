@@ -1,3 +1,5 @@
+import ResultReport from './components/ResultReport';
+import { displayTime, riskLabel } from './report-format';
 import React, { useState } from 'react';
 import { Activity, FileText, Search, Terminal, ShieldCheck } from 'lucide-react';
 import JobAnalyzer, {
@@ -30,6 +32,17 @@ export default function App() {
     const saved = localStorage.getItem('jg_history');
     return saved ? JSON.parse(saved) : [];
   });
+  const [openedCase,setOpenedCase] = useState<string|null>(null);
+  const [query,setQuery] = useState('');
+  const [riskFilter,setRiskFilter] = useState('');
+  const [dateFilter,setDateFilter] = useState('');
+  const selected = history.find((entry:any)=>entry.id===openedCase);
+  const visible = history.filter((entry:any)=>
+    [entry.id,entry.title,entry.company].join(' ').toLowerCase().includes(query.toLowerCase()) &&
+    (!riskFilter || riskLabel(entry.verdict)===riskFilter) &&
+    (!dateFilter || displayTime(entry.timestamp).startsWith(dateFilter)));
+  React.useEffect(()=>{window.scrollTo(0,0)},[activeTab,openedCase]);
+
   const [currentReport, setCurrentReport] = useState<Record<string, unknown> | null>(null);
 
   const [logs, setLogs] = useState<any[]>(() => [
@@ -107,11 +120,12 @@ export default function App() {
     assessment: AssessmentResponse,
     legacyResult: LegacyAnalysisResult | null,
     jobUrl: string,
-    caseId: string
+    caseId: string, timestamp: string, checkError: string, reviewed: boolean
   ) => {
     const newEntry = {
       id: caseId,
-      timestamp: new Date().toISOString(),
+      timestamp, checkError, reviewed,
+      report: {...legacyResult,...assessment,summary:buildAssessmentSummary(assessment)},
       company: legacyResult?.company_name || 'UNKNOWN',
       verdict: assessment.verdict,
       score: assessment.risk_score,
@@ -124,7 +138,7 @@ export default function App() {
       ? history.map((entry: any) => entry.id === caseId ? newEntry : entry)
       : [newEntry, ...history].slice(0, 50);
     setHistory(updatedHistory);
-    localStorage.setItem('jg_history', JSON.stringify(updatedHistory));
+    try { localStorage.setItem('jg_history', JSON.stringify(updatedHistory)); } catch { /* Keep this session's history when browser storage is full. */ }
     setCurrentReport({
       company_name: legacyResult?.company_name || 'UNKNOWN',
       job_title: legacyResult?.job_title || 'Not specified',
@@ -148,19 +162,24 @@ export default function App() {
   return <div className="jg">
     <header className="mast"><div className="mast-inner">
       <button className="wordmark" onClick={() => setActiveTab('analyzer')}><ShieldCheck aria-hidden="true"/>JobGuard</button>
-      <nav aria-label="Main navigation">{tabs.map(({id,label,icon: Icon}) => <button key={id} aria-current={activeTab===id?'page':undefined} onClick={() => setActiveTab(id)}><Icon size={17}/>{label}</button>)}</nav>
+      <nav aria-label="Main navigation">{tabs.map(({id,label,icon: Icon}) => <button key={id} aria-current={activeTab===id?'page':undefined} onClick={() => {setOpenedCase(null);setActiveTab(id)}}><Icon size={17}/>{label}</button>)}</nav>
     </div></header>
     <main className="workspace">
       <div hidden={activeTab !== 'analyzer'}><JobAnalyzer onAnalysisComplete={saveToHistory} onReportClear={() => setCurrentReport(null)} /></div>
       {activeTab==='dashboard' && <section className="tool-page">
         <div className="section-head"><div><p className="kicker">Case files</p><h1>History</h1></div>
         {history.length>0 && <button className="secondary" onClick={() => {setHistory([]);localStorage.removeItem('jg_history')}}>Clear history</button>}</div>
-        {history.length===0?<p className="paper">Your checked postings will appear here. History stays in this browser.</p>:
-        <ul className="case-list">{history.map((entry:any)=><li key={entry.id} className="paper">
-          <div className="case-row"><h2>{entry.company}</h2><strong>{entry.verdict}</strong></div>
+        {selected?.report ? <><button className="secondary" onClick={()=>setOpenedCase(null)}>Back to history</button><ResultReport caseId={selected.id} timestamp={selected.timestamp} result={selected.report} checkError={selected.checkError} isFinalVerdict={!!selected.reviewed}/></> : <>
+        {history.length>0 && <div className="history-filters"><label>Find a case<input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Company, role or case ID"/></label>
+        <label>Detected risk<select value={riskFilter} onChange={e=>setRiskFilter(e.target.value)}><option value="">All risks</option>{['SAFE','SUSPICIOUS','LIKELY_SCAM'].map(v=><option key={v}>{riskLabel(v)}</option>)}</select></label>
+        <label>Analysis date (UTC)<input type="date" value={dateFilter} onChange={e=>setDateFilter(e.target.value)}/></label></div>}
+        {!visible.length?<p className="paper">{history.length?'No cases match these filters.':'Check a posting to start your history. Saved cases stay in this browser.'}</p>:
+        <ul className="case-list">{visible.map((entry:any)=><li key={entry.id} className="paper">
+          <div className="case-row"><h2>{entry.company}</h2><strong>{riskLabel(entry.verdict)}</strong></div>
           <p>{[entry.title,entry.location].filter(Boolean).join(' · ')}</p><p>{entry.url}</p>
-          <small>{new Date(entry.timestamp).toLocaleString()} · {entry.id} · Risk {entry.score ?? 'N/A'}/100</small>
-        </li>)}</ul>}
+          <p>{displayTime(entry.timestamp)} · Risk {entry.score ?? 'N/A'}/100</p><small>{entry.id}</small>
+          {entry.report?<div><button className="secondary" onClick={()=>setOpenedCase(entry.id)}>View case</button></div>:<p>Summary only · full report was not stored.</p>}
+        </li>)}</ul>}</>}
       </section>}
       {activeTab==='search' && <OsintSearch/>}
       {activeTab==='terminal' && <LiveTerminal logs={logs}/>}
