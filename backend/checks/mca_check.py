@@ -1,4 +1,4 @@
-async def check_mca_registry(company_name):
+async def check_mca(company_name: str) -> dict:
     """A live corporate registry provider is not configured."""
     return {
         "name": "MCA Registry Check",
