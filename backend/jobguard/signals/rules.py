@@ -397,6 +397,13 @@ def _vague_duties(c: _Ctx) -> bool:
     desc = _norm(c.posting.description)
     words = re.findall(r"\w+", desc)
     actions = {word.casefold() for word in _DUTY_ACTION.findall(desc)}
+    # Faculty advertisements often enumerate disciplines and eligibility
+    # standards instead of listing daily duties.
+    academic_ranks = re.findall(r"\b(?:assistant professor|associate professor|professors?|lecturers?)\b", desc)
+    if (len(words) >= 25 and academic_ranks
+            and re.search(r"\b(?:ugc|aicte|academic|teaching|faculty)\b", desc)
+            and re.search(r"\b(?:qualification|eligibility|research|degree|department|faculty)\b", desc)):
+        return False
     if len(words) >= 15 and _DUTY_CUES.search(desc) and len(actions) >= 2:
         return False
     if len(words) >= cfg.VAGUE_MIN_WORDS and len(actions) >= 3:

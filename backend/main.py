@@ -5,6 +5,7 @@ from typing import Optional, List, Dict
 from analyzer import analyze_job_posting, reanalyze_with_evidence
 from extraction.contact_details import extract_contact_details
 from extraction.job_fields import extract_job_fields
+from extraction.institution_directory import institution_website
 from integration_status import record_integration_error, record_integration_success
 from jobguard.assess import assess
 from jobguard.combiner import verdict_for
@@ -114,6 +115,7 @@ async def analyze_job(job: JobInput):
         (job.company_website or "").strip()
         or (contacts.urls[0] if contacts.urls else "")
         or (job.job_url or "").strip()
+        or institution_website(input_company, (contacts.emails or ("",))[0])
     )
     posting = JobPosting(
         title=input_title,
@@ -232,6 +234,8 @@ async def analyze_job(job: JobInput):
         company_website=(
             (job.company_website or "").strip()
             or (contacts.urls[0] if contacts.urls else None)
+            or institution_website(input_company, extracted_email)
+            or None
         ),
         checks=real_checks,
         red_flags=ai_result.red_flags,
@@ -321,6 +325,10 @@ async def assess_posting(input_data: AssessInput):
         posting_data["company_website"] = contacts.urls[0]
     if not (posting_data["contact_email"] or "").strip() and contacts.emails:
         posting_data["contact_email"] = contacts.emails[0]
+    if not (posting_data["company_website"] or "").strip():
+        posting_data["company_website"] = institution_website(
+            posting_data.get("company_name") or "", posting_data.get("contact_email") or ""
+        ) or None
     posting = JobPosting(**posting_data)
     assessment = await run_in_threadpool(assess, posting)
     return {

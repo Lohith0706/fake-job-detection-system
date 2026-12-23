@@ -49,7 +49,7 @@ def test_missing_website_without_contact_email_is_unavailable() -> None:
     assert result == SignalResult.unavailable()
 
 
-def test_missing_website_with_contact_email_still_scores_missing_website() -> None:
+def test_missing_website_with_contact_email_is_unavailable() -> None:
     result = make_signal(
         HttpResponse(url="", status_code=200),
         WhoisResult(domain="", age_days=1000),
@@ -62,10 +62,7 @@ def test_missing_website_with_contact_email_still_scores_missing_website() -> No
         )
     )
 
-    assert result.score == 30.0
-    assert [reason.code for reason in result.reasons] == [
-        "NO_WEBSITE_OR_UNREACHABLE"
-    ]
+    assert result.score is None
 
 
 def test_established_https_company_with_matching_email_scores_zero() -> None:

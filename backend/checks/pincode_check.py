@@ -1,6 +1,7 @@
 import httpx
 import re
 import asyncio
+from extraction.job_fields import find_indian_pin
 
 async def check_pincode(location_text: str) -> dict:
     if not location_text:
@@ -11,15 +12,14 @@ async def check_pincode(location_text: str) -> dict:
         }
         
     # Look for a standard 6 digit Indian PIN code
-    match = re.search(r'\b\d{6}\b', location_text)
-    if not match:
+    pincode = find_indian_pin(location_text)
+    if not pincode:
         return {
             "name": "Pincode Address Check",
             "status": "unknown",
             "detail": "No valid 6-digit Pincode found in the location string."
         }
         
-    pincode = match.group(0)
     
     try:
         # Use our async httpx client so we don't block other tasks

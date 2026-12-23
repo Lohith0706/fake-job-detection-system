@@ -14,6 +14,7 @@ from ..domains import email_domain, host_of, registrable_domain
 from ..models import JobPosting, Reason, SignalResult
 from ..patterns import norm
 from integration_status import record_integration_error, record_integration_success
+from extraction.institution_directory import matches_institution_contact
 
 SIGNAL_NAME = "company"
 _TAG_RE = re.compile(r"<[^>]+>")
@@ -124,7 +125,7 @@ class CompanySignal:
             website_provided = bool(
                 posting.company_website and posting.company_website.strip()
             )
-            if not website_provided and not _email_domains(posting):
+            if not website_provided:
                 return SignalResult.unavailable()
             add_reason(
                 "NO_WEBSITE_OR_UNREACHABLE",
@@ -190,7 +191,10 @@ class CompanySignal:
                 )
 
         contact_domains = _email_domains(posting)
-        if contact_domains and site_domain not in contact_domains:
+        if (contact_domains and site_domain not in contact_domains
+                and not all(matches_institution_contact(
+                    posting.company_name or "", posting.company_website or "", domain
+                ) for domain in contact_domains)):
             add_reason(
                 "EMAIL_DOMAIN_MISMATCH",
                 "Contact email domain does not match the company website",
