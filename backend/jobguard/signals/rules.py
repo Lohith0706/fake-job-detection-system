@@ -24,6 +24,7 @@ from ..models import JobPosting, Reason, SignalResult
 from ..patterns import NO_EXPERIENCE_RE as _NO_EXP_RE
 from ..patterns import clean as _clean
 from ..patterns import norm as _norm
+from extraction.institution_directory import matches_institution_contact
 
 SIGNAL_NAME = "rules"
 
@@ -248,7 +249,11 @@ def _email_domain_mismatch(c: _Ctx) -> bool:
     # Fires when no contact email belongs to the company's own domain.
     # A free-mail address with a company website therefore counts as a mismatch
     # as well as FREE_EMAIL_DOMAIN (decision P5: both counted, per spec).
-    return site not in domains
+    if site in domains:
+        return False
+    return not all(matches_institution_contact(
+        c.posting.company_name or "", c.posting.company_website or "", domain
+    ) for domain in domains)
 
 
 _GENERIC_COMPANY_EXACT = frozenset(

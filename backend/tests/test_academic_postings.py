@@ -42,3 +42,14 @@ def test_directory_requires_matching_institution_and_recruitment_domain():
     assert not institution_website("Another University", "careers@karpagam.com")
     assert matches_institution_contact(name, "https://kahedu.edu.in/", "karpagam.com")
     assert not matches_institution_contact(name, "https://other.example/", "karpagam.com")
+
+
+def test_published_institution_contact_is_not_a_domain_mismatch():
+    posting = JobPosting(
+        title="Faculty", description=POSTING,
+        company_name="KARPAGAM ACADEMY OF HIGHER EDUCATION",
+        company_website="https://kahedu.edu.in/",
+        contact_email="careers@karpagam.com",
+    )
+    codes = {r.code for r in RulesSignal().analyze(posting).reasons}
+    assert "EMAIL_DOMAIN_MISMATCH" not in codes
